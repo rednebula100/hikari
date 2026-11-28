@@ -1,4 +1,5 @@
 // Loading: six piece silhouettes are pushed onto a brass rail one by one and rock to a stop.
+import { quote, typewrite } from './words'
 // When the lab is ready, a ripple runs left to right through the row — momentum handed on, like the cradle.
 import { gsap } from './fx'
 import { LATHE, KNIGHT } from '../render/profiles'
@@ -21,8 +22,11 @@ export class Loader {
       + '<radialGradient id="shd"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs></svg>'
       + '<div class="shelf">' + order.map(k => `<div class="pc"><svg viewBox="-24 0 48 94"><ellipse cx="0" cy="90.5" rx="21" ry="3.2" fill="url(#shd)"/><path d="${path(k)}" fill="url(#ivo)" stroke="rgba(255,236,200,.35)" stroke-width=".6"/></svg></div>`).join('') + '</div>'
       + '<div class="bar"><i></i></div><div class="cap2">실험실 준비 중<b>0%</b></div>'
+      + '<figure class="quote"><blockquote></blockquote><figcaption></figcaption></figure>'
     this.bar = this.el.querySelector('.bar i')!; this.pct = this.el.querySelector('.cap2 b')!
     this.pcs = [...this.el.querySelectorAll<HTMLElement>('.pc')]
+    const q = quote(), bq = this.el.querySelector('blockquote')!, cap = this.el.querySelector('figcaption')!
+    typewrite(bq, q.q, { delay: 500, cps: 30 }); cap.textContent = q.who
   }
   /** Progress 0..1: the rail fills and one more piece is pushed in per sixth. */
   set(f: number) {

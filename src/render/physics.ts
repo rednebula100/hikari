@@ -16,6 +16,10 @@ export class Debris {
   private world: RapierNS.World | null = null;
   private live: Thrown[] = [];
   private loading: Promise<void> | null = null;
+  private ground: RapierNS.Collider | null = null;
+  private groundY = 0;
+  private groundHalf = 40;
+  private rest = new Map<RapierNS.RigidBody, number>();
   onImpact: (mass: number, speed: number) => void = () => {};
 
   /** Load the engine lazily (after the lab is lit) and build the static room: table, board slab, frame, rulers. */
@@ -29,7 +33,7 @@ export class Debris {
       const fixed = (hx: number, hy: number, hz: number, x: number, y: number, z: number, friction = .6) =>
         w.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(friction).setRestitution(.25));
       const bottom = box.min.y, top = box.max.y, edge = box.max.x;
-      fixed(40, .5, 40, 0, bottom - .5, 0, .7);                                   // the walnut table
+      this.groundY = bottom; this.ground = this.groundHalf > 0 ? fixed(this.groundHalf, .5, this.groundHalf, 0, bottom - .5, 0, .7) : null; // the table (or the world's ground)
       fixed(4, (surface - bottom) / 2, 4, 0, (surface + bottom) / 2, 0);            // playing surface
       const rim = (edge - 4) / 2, rimY = (top + bottom) / 2, rimH = (top - bottom) / 2;
       fixed(rim, rimH, edge, 4 + rim, rimY, 0); fixed(rim, rimH, edge, -4 - rim, rimY, 0);   // raised frame
@@ -42,6 +46,31 @@ export class Debris {
     return this.loading;
   }
   get ready() { return !!this.world; }
+  /** The solid ground around the board: half-size in squares (0 = open air: pieces fall off the world). */
+  setGround(half: number) {
+    this.groundHalf = half;
+    const R = this.R, w = this.world; if (!R || !w) return;
+    if (this.ground) { w.removeCollider(this.ground, false); this.ground = null; }
+    if (half > 0) this.ground = w.createCollider(R.ColliderDesc.cuboid(half, .5, half).setTranslation(0, this.groundY - .5, 0).setFriction(.7).setRestitution(.25));
+    for (const t of this.live) t.body.wakeUp();
+  }
+  /** Bodies that have come to rest inside the given square for at least `holdMs` (the dissolve picks these up). */
+  settled(now: number, inside: (x: number, y: number, z: number) => boolean, holdMs = 700) {
+    const out: T.Object3D[] = [];
+    for (const t of this.live) {
+      const p = t.body.translation(), v = t.body.linvel(), w = t.body.angvel();
+      const still = t.body.isSleeping() || (Math.hypot(v.x, v.y, v.z) < .05 && Math.hypot(w.x, w.y, w.z) < .08);
+      if (!still || !inside(p.x, p.y, p.z)) { this.rest.delete(t.body); continue; }
+      const since = this.rest.get(t.body) ?? now; this.rest.set(t.body, since);
+      if (now - since > holdMs) out.push(t.obj);
+    }
+    return out;
+  }
+  /** Removes the body but leaves the object in the scene (it is about to crumble). */
+  release(obj: T.Object3D) {
+    const t = this.live.find(x => x.obj === obj); if (!t) return;
+    this.rest.delete(t.body); this.world?.removeRigidBody(t.body); this.live = this.live.filter(x => x !== t);
+  }
   get active() { return this.live.some(t => !t.body.isSleeping()); }
 
   /** Hand a piece to the physics world with a velocity (world units/s) and a little spin. */
@@ -73,7 +102,7 @@ export class Debris {
       if (dv > 2.2) this.onImpact(t.mass, dv);
       t.v.set(v.x, v.y, v.z);
       if (!t.body.isSleeping()) moving = true;
-      if (p.y < -30) this.drop(t);
+      if (p.y < -80) this.drop(t); // fell off the world
     }
     return moving;
   }

@@ -28,6 +28,8 @@ export interface Lighting {
 }
 export interface Built {
   group: T.Group; ground: T.Object3D; light: Lighting
+  /** Half-size (squares) of solid ground around the board; 0 or absent = open air, pieces fall off the edge. */
+  floor?: number
   /** Lowest camera pitch (radians) that keeps the camera clear of the world's own geometry. */
   minPitch?: number
   /** Farthest camera distance for the same reason. */
@@ -124,7 +126,7 @@ function sea(top: number): Built {
   const pl = new T.PointLight(0xffb060, 9, 10, 1.6); pl.position.copy(lamp.position);
   const boat = new T.Group(); boat.add(shadowed(hull), shadowed(deck), shadowed(gun), post, lamp, pl); g.add(boat);
   return {
-    group: g, ground: boat, minPitch: .8, maxDist: 25,
+    group: g, ground: boat, minPitch: .8, maxDist: 25, floor: 30,
     light: { key: 0xffd6a8, keyI: 250, keyPos: [2, 11, -3], keyAngle: .9, penumbra: 1, rim: 0xff9a55, rimI: 1.6, rimPos: [0, 3, 40], sky: 0x8090c0, gnd: 0x3a2414, hemiI: .6, fog: 0xc98a6a, fogD: .0, exposure: .62, bg: 0x1a1420, env: .35 },
     // the real ship: Poly Haven "Ship Pinnace" (CC0) — beam ≈ 2.4 boards, masts far above the camera
     async prepare(_r, _scene, _cam, progress) {
@@ -200,7 +202,7 @@ function clouds(top: number): Built {
   // takram volumetric clouds + physical sky (MIT), loaded the first time this world is drawn
   let pipe: CloudPipeline | null = null, loading = false, active = false, size: [number, number] = [1, 1], quality = 'auto';
   return {
-    group: g, ground,
+    group: g, ground, floor: 6,
     light: { key: 0xd2dcff, keyI: 170, keyPos: [-3, 12, 3], keyAngle: .95, penumbra: 1, rim: 0xb4c4ff, rimI: 1.2, rimPos: [-12, 6, 40], sky: 0x2a3c6a, gnd: 0x0a0c18, hemiI: .45, fog: 0x0b1328, fogD: 0, exposure: 1, bg: 0x060a16, env: .2 },
     update(t) { (sky.material as T.ShaderMaterial).uniforms.t.value = t; },
     render(r, scene, camera) { if (pipe) pipe.render(); else r.render(scene, camera); },
@@ -273,7 +275,7 @@ function aurora(top: number): Built {
   const ground = new T.Group(); ground.add(shadowed(ice));
   g.add(sky, snow, mtn, ground);
   return {
-    group: g, ground,
+    group: g, ground, floor: 6,
     light: { key: 0xe4f4ff, keyI: 200, keyPos: [2, 12, -2], keyAngle: .95, penumbra: 1, rim: 0x5effb6, rimI: .6, rimPos: [0, 8, 40], sky: 0x1c4a50, gnd: 0x0a141a, hemiI: .55, fog: 0x06141a, fogD: 0, exposure: 1, bg: 0x02070a, env: .25 },
     update(t) { (sky.material as T.ShaderMaterial).uniforms.t.value = t; (snow.material as T.ShaderMaterial).uniforms.t.value = t; },
   };
@@ -323,7 +325,7 @@ function orbit(top: number): Built {
   const ground = new T.Group(); ground.add(shadowed(plate), glow);
   g.add(sky, planet, atmo, ground);
   return {
-    group: g, ground,
+    group: g, ground, floor: 8,
     light: { key: 0xfff3e2, keyI: 260, keyPos: [6, 12, -4], keyAngle: .9, penumbra: .55, rim: 0x5a9cff, rimI: 1.2, rimPos: [0, -10, 20], sky: 0x0a0f1a, gnd: 0x0a2240, hemiI: .3, fog: 0, fogD: 0, exposure: 1, bg: 0x000000, env: .18 },
     update(t) { (sky.material as T.ShaderMaterial).uniforms.t.value = t; (planet.material as T.ShaderMaterial).uniforms.t.value = t; planet.rotation.y = t * .004; },
   };
@@ -360,7 +362,7 @@ function wr104(top: number): Built {
   for (const [x, z, w, d] of [[0, 6.02, 12, .05], [0, -6.02, 12, .05], [6.02, 0, .05, 12], [-6.02, 0, .05, 12]]) { const e = new T.Mesh(new T.BoxGeometry(w, .05, d), edge); e.position.set(x, top - .02, z); ground.add(e); }
   g.add(sky, ground);
   return {
-    group: g, ground,
+    group: g, ground, floor: 6,
     light: { key: 0xf2dcff, keyI: 240, keyPos: [0, 12, 2], keyAngle: .9, penumbra: .8, rim: 0xb07bff, rimI: 1.6, rimPos: [0, -2, 40], sky: 0x2a1046, gnd: 0x06030c, hemiI: .5, fog: 0, fogD: 0, exposure: 1, bg: 0x000000, env: .2 },
     update(t) { (sky.material as T.ShaderMaterial).uniforms.t.value = t; },
   };

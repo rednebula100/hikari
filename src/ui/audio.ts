@@ -84,6 +84,8 @@ export class Sound {
   fail() { this.noise(.32, .08, { from: 1600, to: 700, q: 1.2 }); this.tone(150, .25, 'triangle', .06, { glide: 110 }); }
   /** Paper tearing (★10 failure). */
   tear() { this.noise(.5, .12, { from: 2500, to: 900, q: .6, attack: .02 }); this.noise(.3, .08, { from: 4000, delay: .15, q: .7 }); }
+  /** Typewriter: a very soft key tap while text is being written out. */
+  key() { this.noise(.018, .012 + Math.random() * .006, { from: 2600 + Math.random() * 900, to: 1800, q: 2.5, attack: .002 }); }
   /** Easter egg spin: a short whoosh. */
   whoosh() { this.noise(.45, .05, { from: 600, to: 2400, q: .8, attack: .12 }); }
 }

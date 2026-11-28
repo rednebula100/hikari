@@ -23,6 +23,7 @@
   <div class="tools">
     <button id="btn-reset" class="tool" title="처음 배치로 (Backspace)" hidden><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2-5M5 4v4h4"/></svg><span class="k">⌫</span></button>
     <button id="btn-pyr" class="tool" title="빛 피라미드 (Space), 光 모드" hidden><svg viewBox="0 0 24 24"><path d="M12 20 3 5h18z M7.5 10.5h9 M10 15h4"/></svg><span class="k">SP</span></button>
+    <button id="btn-view" class="tool" data-tip-h="관람 시점" data-tip="멀리 물러나 주변을 둘러봅니다. 드래그로 돌리고, 위로 끌면 하늘을 올려다봅니다. 휠로 확대와 축소."><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="k">V</span></button>
     <button id="btn-aim" class="tool on" title="조준 판서 켜기/끄기 (A)"><svg viewBox="0 0 24 24"><path d="M3 19 19 5 M14 5h5v5 M5 9c0-2 1-4 4-4"/></svg><span class="k">A</span></button>
     <button id="btn-menu" class="tool" title="메뉴 (Esc)"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="k">ESC</span></button>
   </div>
@@ -33,6 +34,7 @@
 </div>
 <div id="note" class="panel" hidden></div>
 <div id="toast" hidden></div>
+<div id="spec-hint" hidden><b>관람 시점</b><span>드래그 둘러보기</span><span>위로 끌어 하늘 보기</span><span>휠 확대/축소</span><span class="k">V 또는 Esc 돌아가기</span></div>
 <div id="screen"></div>
 <script type="module" src="./src/ui/app.ts"></script>
 </body>

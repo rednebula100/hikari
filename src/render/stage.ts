@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { loadSet, type ChessSet } from './assets';
 import { Chalk } from './chalk';
@@ -90,6 +91,114 @@ export class Stage {
   private hoverMesh = new T.Mesh(new T.PlaneGeometry(.96, .96), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .06, depthWrite: false }));
   onSquare: (sq: number, button: number) => void = () => {};
   onHover: (sq: number) => void = () => {};
+  /** 관람 시점: a free camera to look around the world (zoom far out, look up). The play camera is untouched. */
+  spectate = false;
+  private spec = { tilt: 0, tiltGoal: 0, saved: null as null | { yaw: number; pitch: number; dist: number } };
+  setSpectate(on: boolean) {
+    if (on === this.spectate) return;
+    if (on) { this.spec.saved = { yaw: this.yaw, pitch: this.pitch, dist: this.dist }; this.spectate = true; this.camLocked = false; return; }
+    this.spectate = false; this.spec.tiltGoal = 0;
+    const s = this.spec.saved; if (!s) return;
+    const y0 = this.yaw, p0 = this.pitch, d0 = this.dist;
+    // the shortest way back round
+    const dy = Math.atan2(Math.sin(s.yaw - y0), Math.cos(s.yaw - y0));
+    void this.tween(900, u => { const e = u * u * (3 - 2 * u); this.yaw = y0 + dy * e; this.pitch = p0 + (s.pitch - p0) * e; this.dist = d0 + (s.dist - d0) * e; });
+  }
+  /** Pieces drop from the sky one by one in a random order when a game starts. Resolves when the last one lands. */
+  private drops: { o: T.Object3D; y1: number; y0: number; t0: number; mass: number }[] = [];
+  private dropDone: (() => void) | null = null;
+  async dropIn(delay = 250, after?: Promise<unknown>): Promise<void> {
+    if (this.reduced || !this.pieces.size) return;
+    // hide the set at once (the world may still be loading), then start the rain when it is in view
+    const list = [...this.pieces.values()].sort(() => Math.random() - .5);
+    for (const o of list) o.visible = false;
+    if (after) await after.catch(() => {});
+    let t = performance.now() + delay;
+    this.drops = list.map(o => {
+      const y1 = o.position.y, y0 = y1 + 9 + Math.random() * 6, d = { o, y1, y0, t0: t, mass: MASS[o.userData.kind as Kind] ?? 3 };
+      o.position.y = y0;
+      // irregular rhythm: bursts and short pauses, like hail on a tin roof
+      t += Math.random() < .2 ? 160 + Math.random() * 180 : 25 + Math.random() * 70;
+      return d;
+    });
+    return new Promise<void>(r => { this.dropDone = r; });
+  }
+  private updateDrops(now: number) {
+    if (!this.drops.length) return false;
+    const fall = 520;
+    this.drops = this.drops.filter(d => {
+      if (now < d.t0) return true;
+      d.o.visible = true;
+      const k = Math.min(1, (now - d.t0) / fall);
+      d.o.position.y = d.y0 - (d.y0 - d.y1) * k * k;
+      if (k < 1) return true;
+      d.o.position.y = d.y1; this.sound.thud(d.mass, 3 + d.mass * .25);
+      this.shadowDirty = true;
+      return false;
+    });
+    if (!this.drops.length) { const f = this.dropDone; this.dropDone = null; setTimeout(() => f?.(), 220); }
+    return true;
+  }
+  /** A captured piece that came to rest on the board crumbles to dust from the top down and blows away. */
+  private dusts: { pts: T.Points; obj: T.Object3D; plane: T.Plane; y0: number; y1: number; t0: number }[] = [];
+  private dissolve(obj: T.Object3D) {
+    this.debris.release(obj);
+    obj.updateMatrixWorld(true);
+    const box = new T.Box3().setFromObject(obj), y0 = box.max.y, y1 = box.min.y, h = Math.max(.01, y0 - y1);
+    const meshes: T.Mesh[] = []; obj.traverse(m => { if ((m as T.Mesh).isMesh) meshes.push(m as T.Mesh); });
+    const N = 2600, per = Math.max(1, Math.ceil(N / Math.max(1, meshes.length)));
+    const pos: number[] = [], seed: number[] = [], p = new T.Vector3();
+    for (const m of meshes) {
+      let sampler: MeshSurfaceSampler;
+      try { sampler = new MeshSurfaceSampler(m).build(); } catch { continue; }
+      for (let i = 0; i < per; i++) { sampler.sample(p); p.applyMatrix4(m.matrixWorld); pos.push(p.x, p.y, p.z); seed.push(Math.random(), (y0 - p.y) / h, Math.random(), Math.random()); }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute('seed', new T.Float32BufferAttribute(seed, 4));
+    const white = obj.userData.side === 'w', ang = Math.random() * Math.PI * 2;
+    const mat = new T.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { t: { value: 0 }, px: { value: this.renderer.getPixelRatio() }, col: { value: new T.Color(white ? 0xe4d9c2 : 0x3a322c) }, wind: { value: new T.Vector3(Math.cos(ang), 0, Math.sin(ang)) } },
+      vertexShader: `uniform float t; uniform float px; uniform vec3 wind; attribute vec4 seed; varying float a;
+        void main(){
+          float lt = max(0., t - seed.y * .9 - seed.x * .08);           // the top crumbles first
+          vec3 drift = wind * (1.2 + seed.z * 1.6) * lt * lt * 1.4 + vec3(0., (.5 + seed.w) * lt * 1.1, 0.)
+                     + vec3(sin(seed.x * 40. + lt * 6.), 0., cos(seed.z * 40. + lt * 5.)) * .12 * lt;
+          vec4 mv = modelViewMatrix * vec4(position + drift, 1.);
+          a = lt > 0. ? (1. - smoothstep(.15, 1.7, lt)) : 0.;
+          gl_PointSize = (1. + seed.w * 1.6) * (42. / -mv.z) * px;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `uniform vec3 col; varying float a;
+        void main(){ vec2 c = gl_PointCoord - .5; float r = dot(c, c); if (r > .25) discard; gl_FragColor = vec4(col, a * (1. - r * 3.2) * .9); }`,
+    });
+    const pts = new T.Points(g, mat); pts.frustumCulled = false; this.scene.add(pts);
+    // the solid piece is cut away from the top as the dust leaves it
+    const plane = new T.Plane(new T.Vector3(0, -1, 0), y0 + .01);
+    this.renderer.localClippingEnabled = true;
+    obj.traverse(m => { const mm = m as T.Mesh; if (mm.isMesh) { const c = (mm.material as T.Material).clone(); c.clippingPlanes = [plane]; mm.material = c; mm.castShadow = false; } });
+    this.dusts.push({ pts, obj, plane, y0, y1, t0: performance.now() });
+    this.sound.whoosh();
+  }
+  private updateDust(now: number) {
+    if (this.debris.ready && !this.reduced) {
+      const inside = (x: number, y: number, z: number) => Math.abs(x) < 4.2 && Math.abs(z) < 4.2 && y > this.surface - .4;
+      for (const o of this.debris.settled(now, inside, 650)) this.dissolve(o);
+    }
+    if (!this.dusts.length) return false;
+    this.dusts = this.dusts.filter(d => {
+      const t = (now - d.t0) / 1000;
+      (d.pts.material as T.ShaderMaterial).uniforms.t.value = t;
+      d.plane.constant = d.y0 - (d.y0 - d.y1 + .02) * Math.min(1, t / .95);
+      if (t < 2.9) return true;
+      this.scene.remove(d.pts); d.pts.geometry.dispose(); (d.pts.material as T.Material).dispose();
+      d.obj.parent?.remove(d.obj);
+      return false;
+    });
+    this.shadowDirty = true;
+    return true;
+  }
   /** The lab lamp was clicked (true = the low, moody light). */
   onLamp: (moody: boolean) => void = () => {};
   /** Lamp mode: 0 = the working light, 1 = low amber light pooled on the board. Eased in the loop. */
@@ -866,7 +975,16 @@ export class Stage {
         return;
       }
       const d = this.drag;
-      if (d && !this.camLocked && (d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5)) { d.moved = true; this.yaw -= e.movementX * .005; this.pitch = Math.min(1.35, Math.max(.22, this.pitch + e.movementY * .004)); return; }
+      if (d && !this.camLocked && (d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5)) {
+        d.moved = true; this.yaw -= e.movementX * .005;
+        if (!this.spectate) { this.pitch = Math.min(1.35, Math.max(.22, this.pitch + e.movementY * .004)); return; }
+        // 관람: dragging up past the horizon tilts the view up to the sky
+        const dy = e.movementY * .004, tg = this.spec;
+        if (dy < 0 && this.pitch <= .04) tg.tiltGoal = Math.min(1.25, tg.tiltGoal - dy * 1.4);
+        else if (dy > 0 && tg.tiltGoal > 0) tg.tiltGoal = Math.max(0, tg.tiltGoal - dy * 1.4);
+        else this.pitch = Math.min(1.45, Math.max(.03, this.pitch + dy));
+        return;
+      }
       c.style.cursor = this.overLamp(e.clientX, e.clientY) ? 'pointer' : '';
       const s = this.pick(e.clientX, e.clientY);
       if (s !== this.hoverSq) { this.hoverSq = s; this.onHover(s); }
@@ -879,10 +997,11 @@ export class Stage {
       }
       const d = this.drag; this.drag = undefined; if (!d || d.moved) return;
       if (d.button === 0 && this.overLamp(e.clientX, e.clientY)) { this.setMood(!this.mood.goal); return; }
+      if (this.spectate) return; // looking around, not playing
       this.onSquare(this.pick(e.clientX, e.clientY), d.button);
     });
     c.addEventListener('pointerleave', () => { this.hoverSq = -1; this.onHover(-1); });
-    c.addEventListener('wheel', e => { e.preventDefault(); if (this.camLocked) return; this.dist = Math.min(32, Math.max(11, this.dist * Math.exp(Math.sign(e.deltaY) * .07))); }, { passive: false });
+    c.addEventListener('wheel', e => { e.preventDefault(); if (this.camLocked) return; this.dist = this.spectate ? Math.min(170, Math.max(8, this.dist * Math.exp(Math.sign(e.deltaY) * .1))) : Math.min(32, Math.max(11, this.dist * Math.exp(Math.sign(e.deltaY) * .07))); }, { passive: false });
   }
   private overLamp(x: number, y: number) {
     if (this.world !== 'lab' || !this.lampHit) return false;
@@ -963,6 +1082,8 @@ export class Stage {
     for (const [k, w] of this.worlds) w.group.visible = k === id;
     this.lab.visible = id === 'lab';
     this.mood.applied = -1;
+    // open-air worlds have no table under the board: whatever leaves the edge falls out of the world
+    this.debris.setGround(id === 'lab' ? 40 : this.ensureWorld(id).floor ?? 0);
     this.world = id; this.camFloor = id === 'lab' ? 0 : this.ensureWorld(id).minPitch ?? 0; this.camFar = id === 'lab' ? Infinity : this.ensureWorld(id).maxDist ?? Infinity;
     if (id === 'lab') {
       this.ground = this.floor;
@@ -1044,9 +1165,9 @@ export class Stage {
     requestAnimationFrame(t => this.loop(t));
     const dt = Math.min(60, now - this.last); this.last = now;
     this.anims = this.anims.filter(a => a.update(now));
-    const physics = this.debris.step(dt), rocking = this.wobble(dt), quaking = this.updateQuake(now);
+    const physics = this.debris.step(dt), rocking = this.wobble(dt), quaking = this.updateQuake(now), dropping = this.updateDrops(now), crumbling = this.updateDust(now);
     if (this.world !== 'lab') this.worlds.get(this.world)?.update(now / 1000, this.renderer);
-    if (physics || rocking || quaking) this.shadowDirty = true;
+    if (physics || rocking || quaking || dropping) this.shadowDirty = true;
     // camera: player seat with slow breathing, or the collision rail
     const goal = this.pyr.on ? 1 : 0;
     this.pyr.u = this.reduced ? goal : T.MathUtils.damp(this.pyr.u, goal, 5, dt / 1000);
@@ -1057,10 +1178,12 @@ export class Stage {
     }
     if (this.spot) this.applyMood(now, dt);
     const breathe = this.reduced ? 0 : Math.sin(now / 4200) * .004;
-    const yaw = this.yaw + breathe + .62 * u, pitch = Math.max(this.camFloor, this.pitch - .45 * u), dist = Math.min(this.camFar, this.dist) * (1 + .1 * u);
+    const sp = this.spectate;
+    this.spec.tilt += (this.spec.tiltGoal - this.spec.tilt) * Math.min(1, dt / 160);
+    const yaw = this.yaw + breathe + .62 * u, pitch = sp ? this.pitch : Math.max(this.camFloor, this.pitch - .45 * u), dist = sp ? this.dist : Math.min(this.camFar, this.dist) * (1 + .1 * u);
     const seat = this.tmpA.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist);
     this.aimXNow += (this.aimX - this.aimXNow) * Math.min(1, dt / 220);
-    const aim = this.tmpB.set(this.aimXNow * (1 - u), -1.5 * u, this.aimZ * (1 - u) + .2 * u);
+    const aim = this.tmpB.set(this.aimXNow * (1 - u), -1.5 * u + this.spec.tilt * dist * .9, this.aimZ * (1 - u) + .2 * u);
     if (this.camOverride) {
       this.camOverride.k = Math.min(1, this.camOverride.k + dt / 380);
       const k = ease(this.camOverride.k);
@@ -1083,7 +1206,7 @@ export class Stage {
       st.label.style.opacity = String(Math.max(0, 1 - this.pyr.u * 3)); // depth says it in the pyramid
     }
     // ── pacing: full rate while anything moves, half rate when the room is still ──
-    const moving = this.anims.length > 0 || physics || rocking || quaking || this.camOverride !== null || this.chalk?.busy || u !== goal
+    const moving = this.anims.length > 0 || physics || rocking || quaking || dropping || crumbling || sp || this.camOverride !== null || this.chalk?.busy || u !== goal
       || this.camera.position.distanceToSquared(seat) > 1e-4 || now - this.lastInput < 1500;
     this.frame++;
     if (this.shadowDirty || this.anims.length) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; }
