@@ -1,7 +1,7 @@
 // Online: wake the Render server, join the lobby, measure latency/clock offset, queue for ranked games and hand
 // the reserved seat to a match session. The Colyseus SDK is loaded lazily (offline players never download it).
 // The server URL comes from VITE_SERVER_URL at build time (GitHub Actions variable SERVER_URL).
-import { idToken } from './account'
+import { accountReady, idToken } from './account'
 import type { Side } from '../engine/rules'
 
 export const SERVER_URL = ((import.meta.env.VITE_SERVER_URL as string | undefined) ?? '').replace(/\/+$/, '')
@@ -147,6 +147,9 @@ export async function connect() {
   busy = true
   try {
     const health = await wake()
+    // the bug where 「대전 찾기」 stayed disabled while signed in: we used to join before Firebase had restored the
+    // session, i.e. as a guest, and nothing rejoined afterwards. Join only once the sign-in state is known.
+    await accountReady()
     net.set({ s: 'joining' })
     const { Client } = await import('@colyseus/sdk')
     client = new Client(SERVER_URL) as unknown as SdkClient

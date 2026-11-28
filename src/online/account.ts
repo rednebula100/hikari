@@ -22,13 +22,17 @@ const load = () => (sdk ??= import('./firebase-sdk').then(m => { m.init(config a
 const listeners = new Set<Listener>()
 let current: Profile | null = null
 let watching = false
+let settle!: () => void
+/** Resolves once Firebase has told us whether someone is signed in (the lobby must not join before that). */
+const ready = new Promise<void>(r => { settle = r })
 
 async function watch() {
   if (watching || !accountsConfigured()) return
   watching = true
   const m = await load()
   m.onUser(async (u: User | null) => {
-    current = u ? await m.ensureProfile(u) : null
+    current = u ? await m.ensureProfile(u).catch(() => ({ uid: u.uid, name: u.displayName ?? '이름 없음', guest: u.isAnonymous, rating: 1500, games: 0, provisional: true })) : null
+    settle()
     listeners.forEach(f => f(current))
   })
 }
@@ -36,6 +40,12 @@ async function watch() {
 /** Subscribes to sign-in changes (starts the SDK on first use). */
 export function onAccount(f: Listener) { listeners.add(f); f(current); void watch(); return () => { listeners.delete(f) } }
 export const account = () => current
+/** Waits (at most `ms`) until the sign-in state is known. */
+export async function accountReady(ms = 6000) {
+  if (!accountsConfigured()) return
+  void watch()
+  await Promise.race([ready, new Promise(r => setTimeout(r, ms))])
+}
 
 export async function signInGoogle() { const m = await load(); await m.signInGoogle() }
 export async function signInGuest() { const m = await load(); await m.signInGuest() }

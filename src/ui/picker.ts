@@ -33,7 +33,7 @@ export function colorPicker(host: HTMLElement, hex: string, alpha: number, onInp
   const SIZE = 196, DPR = 2, C = SIZE / 2, RO = C - 2, RI = C - 20, R = RI - 8 // ring outer/inner radius, diamond half-diagonal
   host.innerHTML = '<div class="cp">'
     + '<div class="cp-top"><canvas class="cp-wheel" width="' + SIZE * DPR + '" height="' + SIZE * DPR + '" style="width:' + SIZE + 'px;height:' + SIZE + 'px"></canvas>'
-    + '<div class="cp-side"><div class="cp-sw" title="왼쪽: 처음 색 (눌러서 되돌리기) · 오른쪽: 지금 색"><button class="old" aria-label="처음 색으로"></button><span class="new"></span></div>'
+    + '<div class="cp-side"><div class="cp-sw" title="왼쪽: 처음 색 (눌러서 되돌리기) / 오른쪽: 지금 색"><button class="old" aria-label="처음 색으로"></button><span class="new"></span></div>'
     + '<label class="cp-hex"><span>#</span><input maxlength="6" spellcheck="false" aria-label="16진 색상"></label></div></div>'
     + ['R', 'G', 'B', 'A'].map(c => '<div class="cp-row" data-c="' + c + '"><span class="cp-l">' + (c === 'A' ? '불투명' : c) + '</span>'
       + '<button class="cp-step" data-d="-1" aria-label="' + c + ' 줄이기">−</button><input type="range" min="0" max="' + (c === 'A' ? 100 : 255) + '" step="1">'

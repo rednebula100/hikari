@@ -90,6 +90,11 @@ export class Stage {
   private hoverMesh = new T.Mesh(new T.PlaneGeometry(.96, .96), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .06, depthWrite: false }));
   onSquare: (sq: number, button: number) => void = () => {};
   onHover: (sq: number) => void = () => {};
+  /** The lab lamp was clicked (true = the low, moody light). */
+  onLamp: (moody: boolean) => void = () => {};
+  /** Lamp mode: 0 = the working light, 1 = low amber light pooled on the board. Eased in the loop. */
+  private mood = { goal: 0, u: 0, flick: 0, nextFlick: 0, applied: -1 };
+  private lampHit!: T.Mesh;
 
   constructor(private host: HTMLElement, private sound: Sound) {
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -154,7 +159,9 @@ export class Stage {
     for (let i = 0; i < N; i++) { const h = Math.random(), r = Math.sqrt(Math.random()) * 6 * (1 - h); const a = Math.random() * Math.PI * 2; pos.set([Math.cos(a) * r, h * bulbPos.y, bulbPos.z + Math.sin(a) * r], i * 3); }
     dustGeo.setAttribute('position', new T.BufferAttribute(pos, 3));
     this.dust = new T.Points(dustGeo, new T.PointsMaterial({ color: 0xffdcaa, size: .035, transparent: true, opacity: .55, depthWrite: false, blending: T.AdditiveBlending }));
-    this.lab.add(bulb, shade, cord, cone, this.dust);
+    this.lampHit = new T.Mesh(new T.SphereGeometry(1.05, 12, 8), new T.MeshBasicMaterial({ visible: false }));
+    this.lampHit.position.copy(bulbPos);
+    this.lab.add(bulb, shade, cord, cone, this.dust, this.lampHit);
     // walnut lab table
     const wood = document.createElement('canvas'); wood.width = 1024; wood.height = 1024; const w = wood.getContext('2d')!;
     w.fillStyle = '#20150f'; w.fillRect(0, 0, 1024, 1024);
@@ -860,6 +867,7 @@ export class Stage {
       }
       const d = this.drag;
       if (d && !this.camLocked && (d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5)) { d.moved = true; this.yaw -= e.movementX * .005; this.pitch = Math.min(1.35, Math.max(.22, this.pitch + e.movementY * .004)); return; }
+      c.style.cursor = this.overLamp(e.clientX, e.clientY) ? 'pointer' : '';
       const s = this.pick(e.clientX, e.clientY);
       if (s !== this.hoverSq) { this.hoverSq = s; this.onHover(s); }
     });
@@ -869,10 +877,53 @@ export class Stage {
         if (pull && pull.length() > .25) { this.physicalize(); this.debris.push(o, pull.clone().multiplyScalar(4.2)); this.sound.clack(4, pull.length()); this.onFlick(); }
         return;
       }
-      const d = this.drag; this.drag = undefined; if (!d || d.moved) return; this.onSquare(this.pick(e.clientX, e.clientY), d.button);
+      const d = this.drag; this.drag = undefined; if (!d || d.moved) return;
+      if (d.button === 0 && this.overLamp(e.clientX, e.clientY)) { this.setMood(!this.mood.goal); return; }
+      this.onSquare(this.pick(e.clientX, e.clientY), d.button);
     });
     c.addEventListener('pointerleave', () => { this.hoverSq = -1; this.onHover(-1); });
     c.addEventListener('wheel', e => { e.preventDefault(); if (this.camLocked) return; this.dist = Math.min(32, Math.max(11, this.dist * Math.exp(Math.sign(e.deltaY) * .07))); }, { passive: false });
+  }
+  private overLamp(x: number, y: number) {
+    if (this.world !== 'lab' || !this.lampHit) return false;
+    const r = this.renderer.domElement.getBoundingClientRect(), ray = new T.Raycaster();
+    ray.setFromCamera(new T.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.camera);
+    return ray.intersectObject(this.lampHit, false).length > 0;
+  }
+  get moody() { return this.mood.goal === 1; }
+  /** Lamp mode: a real change of light (colour, cone, fill, environment, exposure, fog), not a screen filter. */
+  setMood(on: boolean, silent = false) {
+    if (on === this.moody) return;
+    this.mood.goal = on ? 1 : 0; this.mood.nextFlick = performance.now() + 4000 + Math.random() * 9000;
+    if (!silent) { this.sound.clack(1, .4); this.onLamp(on); }
+  }
+  private applyMood(now: number, dt: number) {
+    const m = this.mood;
+    if (this.world !== 'lab') { if (m.goal) { m.goal = 0; this.onLamp(false); } m.u = 0; m.applied = -1; return; }
+    m.u = this.reduced ? m.goal : T.MathUtils.damp(m.u, m.goal, 3.2, dt / 1000);
+    if (Math.abs(m.u - m.goal) < .002) m.u = m.goal;
+    // a rare, short flicker of the old filament (only in the low light)
+    let f = 1;
+    if (m.goal && !this.reduced) {
+      if (now > m.nextFlick) { m.flick = now; m.nextFlick = now + 7000 + Math.random() * 16000; }
+      const t = now - m.flick;
+      if (t < 420) f = .35 + .65 * Math.abs(Math.sin(t * .09 + Math.sin(t * .23) * 2)) * (t > 300 ? 1 : .8 + .2 * Math.random());
+    }
+    const u = m.u, key = u + (f < 1 ? 10 : 0);
+    if (key === m.applied) return;
+    m.applied = key;
+    const warm = new T.Color(0xff7a2e);
+    this.spot.color.copy(this.lampColor).lerp(warm, .45 * u);
+    this.spot.angle = .62 - .1 * u; this.spot.penumbra = .75 - .35 * u;
+    this.spot.intensity = (this.lampOn ? this.keyI : 0) * (1 + .9 * u) * f;
+    this.rim.intensity = .55 * (1 - .85 * u);
+    this.fill.intensity = .25 * (1 - .8 * u);
+    this.scene.environmentIntensity = .22 * (1 - .75 * u);
+    this.renderer.toneMappingExposure = 1 - .04 * u;
+    if (this.scene.fog instanceof T.FogExp2) this.scene.fog.density = .012 + .014 * u;
+    this.cone.material.uniforms.tint.value.copy(this.spot.color).multiplyScalar(1 + .6 * u);
+    (this.dust.material as T.PointsMaterial).opacity = .55 + .3 * u;
+    this.shadowDirty = true;
   }
   /** The side of the table the player sits on (0 = White's side, π = Black's). */
   homeYaw = 0;
@@ -902,7 +953,7 @@ export class Stage {
     this.renderer.setSize(this.size.w, this.size.h, false); if (this.world !== 'lab') this.worlds?.get(this.world)?.resize?.(this.size.w, this.size.h);
     this.camera.aspect = this.size.w / this.size.h; this.camera.updateProjectionMatrix();
   }
-  lampFlicker(on: boolean) { this.lampOn = on; if (this.spot) this.spot.intensity = on ? this.keyI : 0; }
+  lampFlicker(on: boolean) { this.lampOn = on; this.mood.applied = -1; if (this.spot) this.spot.intensity = on ? this.keyI : 0; }
   private boardTop = 0;
   /** Move the board to another place. The swap itself is instant; the UI covers it with a fade. */
   setWorld(id: WorldId) {
@@ -911,6 +962,7 @@ export class Stage {
     if (this.world !== 'lab') this.worlds.get(this.world)?.leave?.(this.renderer);
     for (const [k, w] of this.worlds) w.group.visible = k === id;
     this.lab.visible = id === 'lab';
+    this.mood.applied = -1;
     this.world = id; this.camFloor = id === 'lab' ? 0 : this.ensureWorld(id).minPitch ?? 0; this.camFar = id === 'lab' ? Infinity : this.ensureWorld(id).maxDist ?? Infinity;
     if (id === 'lab') {
       this.ground = this.floor;
@@ -960,7 +1012,7 @@ export class Stage {
   }
   /** Colour temperature of the lamp (the problem book cools the room as difficulty rises). */
   setLamp(k: number) {
-    this.lampColor = k <= 2800 ? new T.Color(0xffc98a) : kelvin(k);
+    this.lampColor = k <= 2800 ? new T.Color(0xffc98a) : kelvin(k); this.mood.applied = -1;
     if (!this.spot || this.world !== 'lab') return;
     this.spot.color.copy(this.lampColor);
     this.cone.material.uniforms.tint.value.copy(this.lampColor);
@@ -1003,6 +1055,7 @@ export class Stage {
     if (this.tiles && (u > 0 || this.pyr.was) && (u !== this.pyr.lastU || this.pyr.dirty)) {
       this.updatePyramid(u); this.pyr.was = u > 0; this.pyr.lastU = u; this.pyr.dirty = false; this.shadowDirty = true;
     }
+    if (this.spot) this.applyMood(now, dt);
     const breathe = this.reduced ? 0 : Math.sin(now / 4200) * .004;
     const yaw = this.yaw + breathe + .62 * u, pitch = Math.max(this.camFloor, this.pitch - .45 * u), dist = Math.min(this.camFar, this.dist) * (1 + .1 * u);
     const seat = this.tmpA.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist);
@@ -1052,8 +1105,8 @@ export class Stage {
     w.push(now);
     while (w.length && now - w[0] > 3000) w.shift();
     if (w.length > 2) { const span = (w[w.length - 1] - w[0]) / (w.length - 1); this.perf.ms = span; this.perf.fps = 1000 / span; }
-    if (this.perfEl) this.perfEl.textContent = `${this.perf.fps.toFixed(0)} fps · ${this.perf.ms.toFixed(1)} ms/frame · render ${cpuMs.toFixed(1)} ms cpu · `
-      + `${this.renderer.info.render.calls} calls · ${(this.renderer.info.render.triangles / 1000).toFixed(0)}k tris · dpr ${this.renderer.getPixelRatio()} · level ${this.perf.level}${this.perf.steps.length ? ' (' + this.perf.steps.join(', ') + ')' : ''}`;
+    if (this.perfEl) this.perfEl.textContent = `${this.perf.fps.toFixed(0)} fps / ${this.perf.ms.toFixed(1)} ms/frame / render ${cpuMs.toFixed(1)} ms cpu / `
+      + `${this.renderer.info.render.calls} calls / ${(this.renderer.info.render.triangles / 1000).toFixed(0)}k tris / dpr ${this.renderer.getPixelRatio()} / level ${this.perf.level}${this.perf.steps.length ? ' (' + this.perf.steps.join(', ') + ')' : ''}`;
     // ≥30 frames in the window: a genuinely slow machine (≥10 fps), not a throttled background tab
     if (this.quality !== 'auto' || !moving || w.length < 30 || this.perf.ms < 33 || document.hidden) return;
     const steps: [string, () => void][] = [

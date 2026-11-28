@@ -438,3 +438,30 @@ button:disabled{cursor:default;opacity:.4}
 .rating-change.up em{color:#7fd6a0}
 .rating-change.down em{color:var(--rose)}
 @media (max-width:760px){#clocks{right:10px;gap:calc(100vh - 300px)}.clk{min-width:140px;padding:8px 12px}.clk b{font-size:26px}}
+
+/* ── 꾸미기: two layers (v1.0) ── */
+.lookwrap{display:flex;flex-direction:column;gap:12px;width:min(600px,48vw);max-height:calc(100vh - 48px)}
+.lookwrap .lookp{width:auto;max-height:none;flex:none}
+.lookwrap .lookp .pb{max-height:none;overflow:visible}
+.lookd{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.lookd .lk-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;cursor:pointer;background:none;border:0;color:inherit;text-align:left}
+.lookd .lk-toggle:hover .lbl{color:var(--ivory)}
+.lookd .chev{width:8px;height:8px;border-right:1.5px solid var(--brass);border-bottom:1.5px solid var(--brass);transform:rotate(-45deg);transition:transform .25s var(--ease)}
+.lookd.open .chev{transform:rotate(45deg)}
+.lookd .pb{overflow-y:auto;min-height:0;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.lookd .lk-sec.first{margin-top:0;padding-top:0;border-top:0}
+@media (max-width:760px){.lookwrap{width:calc(100vw - 32px)}}
+.foot button.ico{display:grid;place-items:center;width:34px;height:34px;border:1px solid transparent;color:var(--muted)}
+.foot button.ico:hover{color:var(--ivory);border-color:var(--line2)}
+
+/* ── tooltip (v1.0): brass hairline card, same family as the panels ── */
+#tip{position:fixed;z-index:60;pointer-events:none;padding:9px 12px 10px;background:linear-gradient(180deg,rgba(20,18,15,.97),rgba(10,10,12,.97));border:1px solid var(--line2);box-shadow:0 10px 30px rgba(0,0,0,.55);opacity:0;transform:translateY(4px);transition:opacity .14s,transform .14s;font:400 13px/1.55 var(--serif);color:var(--muted)}
+#tip.on{opacity:1;transform:none}
+#tip:before{content:'';position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--brass),transparent);opacity:.7}
+#tip b{display:block;margin-bottom:3px;font:600 14px var(--serif);color:var(--ivory);letter-spacing:.02em}
+[data-tip]{cursor:help}
+button[data-tip]{cursor:pointer}
+.lookd .pb{display:block}
+.lookd .seg.parts{flex-wrap:wrap}
+.lookd .seg.parts button,.lookwrap .seg button{white-space:nowrap}
+.lookwrap .lookp .seg{flex-wrap:wrap}

@@ -30,7 +30,7 @@ function draw(chalk: Chalk, pos: Pos, m: Move, mode: Mode, o: { newton?: boolean
     const t = w(m.to);
     chalk.path([w(m.from), [(t[0] + w(m.from)[0]) / 2, (t[1] + w(m.from)[1]) / 2 - .01], t], { dash: .1, alpha: .6, dur: 160 });
     chalk.circle(t, .42, { delay: 150, dur: 160 }); chalk.cross(t, .2, { delay: 300, dur: 90 });
-    chalk.text('낙하 — 그 자리에서 부서진다', [t[0], t[1] + .8], { size: .34, delay: 380 });
+    chalk.text('낙하. 그 자리에서 부서진다', [t[0], t[1] + .8], { size: .34, delay: 380 });
     return
   }
   const cl = r.out.clash!
