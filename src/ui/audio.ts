@@ -15,6 +15,8 @@ export class Sound {
     return this.ctx;
   }
   unlock() { const c = this.ensure(); if (c?.state === 'suspended') void c.resume(); }
+  /** The shared audio context (the music streams through it too). */
+  context() { return this.ensure(); }
   setMuted(m: boolean) { this.muted = m; if (this.out) this.out.gain.value = m ? 0 : .7 * this.volume; }
   setVolume(v: number) { this.volume = v; this.setMuted(this.muted); }
   /** The lamp hum rises a semitone per problem tier (the room gets colder and tenser). */

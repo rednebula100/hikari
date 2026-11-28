@@ -57,7 +57,8 @@ export class Stage {
   private last = performance.now();
   private size = { w: 1, h: 1 };
   // camera
-  private yaw = 0; private pitch = .9; private dist = 21.5;
+  /** Orbit camera: yaw, pitch (radians) and distance. Public so scripted shots (the ending) can tween them. */
+  yaw = 0; pitch = .9; dist = 21.5;
   private camOverride: { pos: T.Vector3; look: T.Vector3; k: number } | null = null;
   private look = new T.Vector3(0, 0, -.9);
   /** Where the seat camera aims (moves toward White when the notebook covers the bottom of the screen). */
@@ -91,6 +92,9 @@ export class Stage {
   private hoverMesh = new T.Mesh(new T.PlaneGeometry(.96, .96), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .06, depthWrite: false }));
   onSquare: (sq: number, button: number) => void = () => {};
   onHover: (sq: number) => void = () => {};
+  /** How fast the world's own motion runs (the ending slows the nebula to a stop). */
+  worldSpeed = 1;
+  private worldClock = 0;
   /** 관람 시점: a free camera to look around the world (zoom far out, look up). The play camera is untouched. */
   spectate = false;
   private spec = { tilt: 0, tiltGoal: 0, saved: null as null | { yaw: number; pitch: number; dist: number } };
@@ -1166,7 +1170,8 @@ export class Stage {
     const dt = Math.min(60, now - this.last); this.last = now;
     this.anims = this.anims.filter(a => a.update(now));
     const physics = this.debris.step(dt), rocking = this.wobble(dt), quaking = this.updateQuake(now), dropping = this.updateDrops(now), crumbling = this.updateDust(now);
-    if (this.world !== 'lab') this.worlds.get(this.world)?.update(now / 1000, this.renderer);
+    this.worldClock += dt / 1000 * this.worldSpeed;
+    if (this.world !== 'lab') this.worlds.get(this.world)?.update(this.worldClock, this.renderer);
     if (physics || rocking || quaking || dropping) this.shadowDirty = true;
     // camera: player seat with slow breathing, or the collision rail
     const goal = this.pyr.on ? 1 : 0;

@@ -8,7 +8,7 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { FFTOcean } from './ocean';
 import type { CloudPipeline } from './cloudworld';
 
-export type WorldId = 'lab' | 'sea' | 'clouds' | 'aurora' | 'orbit' | 'wr104';
+export type WorldId = 'lab' | 'sea' | 'clouds' | 'aurora' | 'orbit' | 'wr104' | 'club';
 export const WORLDS: { id: WorldId; name: string; sub: string }[] = [
   { id: 'lab', name: '밤의 실험실', sub: '텅스텐 램프 한 개' },
   { id: 'sea', name: '해 질 녘의 바다', sub: '수평선 위 작은 배' },
@@ -16,6 +16,7 @@ export const WORLDS: { id: WorldId; name: string; sub: string }[] = [
   { id: 'aurora', name: '오로라 빙원', sub: '북쪽 하늘이 흐른다' },
   { id: 'orbit', name: '궤도', sub: '발아래 푸른 행성' },
   { id: 'wr104', name: 'WR 104', sub: '울프-레이에 별의 바람개비' },
+  { id: 'club', name: '심야의 재즈 클럽', sub: '조명 하나, 무대 위의 대국' },
 ];
 /** Problem tier → world: the higher the stars, the farther away the board is set. */
 export const TIER_WORLD: WorldId[] = ['lab', 'lab', 'sea', 'sea', 'clouds', 'clouds', 'aurora', 'aurora', 'orbit', 'wr104'];
@@ -368,6 +369,94 @@ function wr104(top: number): Built {
   };
 }
 
+// ── 심야의 재즈 클럽 (ranked only): a small stage under one spotlight; the room is dark, candles on the tables ──
+function club(top: number): Built {
+  const g = new T.Group();
+  // the room: near-black walls with a faint warm falloff toward the stage
+  const room = dome(/* glsl */`
+    varying vec3 vd;
+    void main(){ vec3 d = normalize(vd); float up = clamp(d.y, -1., 1.);
+      vec3 col = mix(vec3(.012,.008,.006), vec3(.05,.025,.015), smoothstep(-.2, .25, -up) * .6);
+      col += vec3(.06,.02,.015) * exp(-abs(d.y + .05) * 9.) * smoothstep(.2, -.6, d.z);
+      gl_FragColor = vec4(col, 1.);${OUT}}`, {});
+  // stage floor: dark oak planks, slightly raised, the board stands in its middle
+  const planks = plankTexture('#5a3a22', 'rgba(0,0,0,.4)'); planks.repeat.set(4, 4);
+  const stage = new T.Mesh(new T.CylinderGeometry(15, 15.4, 1.2, 64), new T.MeshStandardMaterial({ map: planks, roughness: .62, metalness: .05 }));
+  stage.position.y = top - .6;
+  const lip = new T.Mesh(new T.TorusGeometry(15.2, .09, 8, 96), new T.MeshStandardMaterial({ color: 0xb08a4a, metalness: .9, roughness: .3 }));
+  lip.rotation.x = Math.PI / 2; lip.position.y = top + .01;
+  // velvet curtain behind the stage: deep folds lit only at their crests
+  const curtainGeo = new T.CylinderGeometry(19, 19, 26, 160, 1, true, Math.PI * .62, Math.PI * .76);
+  const curtain = new T.Mesh(curtainGeo, new T.ShaderMaterial({
+    side: T.BackSide, uniforms: { t: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vp; void main(){ vUv = uv; vp = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: /* glsl */`uniform float t; varying vec2 vUv; varying vec3 vp;
+      void main(){ float folds = .5 + .5 * sin(vUv.x * 120. + sin(vUv.y * 3. + t * .2) * .6);
+        float lit = pow(folds, 3.) * smoothstep(1., .15, vUv.y) * (.55 + .45 * smoothstep(.0, .5, 1. - abs(vUv.x - .5) * 2.));
+        vec3 col = vec3(.5, .04, .07) * (.18 + 1.1 * lit) + vec3(.9, .4, .15) * pow(lit, 6.) * .3;
+        gl_FragColor = vec4(col, 1.);${OUT}}`,
+  }));
+  curtain.position.y = top + 12;
+  // the spotlight's beam in the haze
+  const beam = new T.Mesh(new T.ConeGeometry(7.5, 26, 64, 1, true), new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    vertexShader: 'varying float h; varying vec3 n; varying vec3 vw; void main(){ h = uv.y; n = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.); vw = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
+    fragmentShader: 'varying float h; varying vec3 n; varying vec3 vw; void main(){ float rim = pow(1.-abs(dot(n,vw)), 1.4); float a = .05*(1.-rim)*smoothstep(0.,.5,h)*(.4+.6*h); gl_FragColor = vec4(vec3(1.,.82,.55)*a, 1.); }',
+  }));
+  beam.position.set(0, top + 13, 0);
+  // the band's instruments, waiting in the half-dark at the back of the stage
+  const lacquer = new T.MeshPhysicalMaterial({ color: 0x050405, roughness: .18, clearcoat: 1, clearcoatRoughness: .08 });
+  const piano = new T.Group();
+  const lid = new T.Shape(); lid.moveTo(0, 0); lid.lineTo(2.6, 0); lid.bezierCurveTo(2.6, 3.2, 1.8, 6.4, .6, 6.8); lid.lineTo(0, 6.8); lid.closePath();
+  const body = new T.Mesh(new T.ExtrudeGeometry(lid, { depth: 1.1, bevelEnabled: false, curveSegments: 24 }), lacquer);
+  body.rotation.x = -Math.PI / 2; body.position.set(-1.3, 1.1, 0);
+  const top2 = new T.Mesh(new T.ExtrudeGeometry(lid, { depth: .05, bevelEnabled: false, curveSegments: 24 }), lacquer);
+  top2.rotation.set(-Math.PI / 2 + .55, 0, 0); top2.position.set(-1.3, 2.2, 0);
+  for (const [x, z] of [[-1.1, .3], [1.1, .3], [-.6, 6.2]] as const) { const leg = new T.Mesh(new T.CylinderGeometry(.09, .07, 1.1, 10), lacquer); leg.position.set(x, .55, z); piano.add(leg); }
+  piano.add(body, top2); piano.position.set(-8.5, top, -10.5); piano.rotation.y = .55; piano.scale.setScalar(1.25);
+  // double bass: a lathe-turned silhouette leaning on its endpin
+  const bassProfile = [[0, 0], [.9, .15], [1.25, .8], [1.2, 1.6], [.85, 2.15], [.95, 2.7], [1.0, 3.3], [.7, 3.9], [.18, 4.15], [.12, 6.4], [.2, 6.8], [0, 7.0]].map(([x, y]) => new T.Vector2(x, y));
+  const bass = new T.Mesh(new T.LatheGeometry(bassProfile, 40), new T.MeshPhysicalMaterial({ color: 0x3a1608, roughness: .35, clearcoat: .8 }));
+  bass.scale.set(1, 1, .38); bass.position.set(7.8, top + .3, -11.5); bass.rotation.set(0, -.4, .2);
+  // microphone stand in brass, between the board and the band
+  const brass = new T.MeshStandardMaterial({ color: 0xc9a35a, metalness: 1, roughness: .28 });
+  const mic = new T.Group();
+  const pole = new T.Mesh(new T.CylinderGeometry(.04, .04, 5.2, 10), brass); pole.position.y = 2.6;
+  const footing = new T.Mesh(new T.CylinderGeometry(.6, .7, .08, 24), brass);
+  const head = new T.Mesh(new T.CapsuleGeometry(.16, .35, 6, 12), new T.MeshStandardMaterial({ color: 0x9a9aa0, metalness: .9, roughness: .45 })); head.position.y = 5.35;
+  mic.add(pole, footing, head); mic.position.set(3.2, top, -8.2);
+  // the audience: small round tables in the dark, one candle each
+  const tables = new T.Group(), candles: T.PointLight[] = [];
+  const tableMat = new T.MeshStandardMaterial({ color: 0x120c08, roughness: .5 }), glass = new T.MeshBasicMaterial({ color: 0xffb35c, toneMapped: false });
+  for (let i = 0; i < 9; i++) {
+    const a = Math.PI * (.08 + i * .105) + Math.PI * .5, r = 24 + (i % 3) * 4.5;
+    const t = new T.Group();
+    const disc = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, .12, 28), tableMat); disc.position.y = 3.2;
+    const stem = new T.Mesh(new T.CylinderGeometry(.12, .5, 3.2, 12), tableMat); stem.position.y = 1.6;
+    const flame = new T.Mesh(new T.SphereGeometry(.09, 8, 6), glass); flame.position.y = 3.55;
+    t.add(disc, stem, flame);
+    t.position.set(Math.cos(a) * r, top - 6, Math.sin(a) * r);
+    if (i % 2 === 0) { const l = new T.PointLight(0xff9a4a, 6, 9, 2); l.position.set(t.position.x, t.position.y + 3.7, t.position.z); candles.push(l); g.add(l); }
+    tables.add(t);
+  }
+  // coloured washes on the band, the way a club lights its stage (no shadows: cheap)
+  const washA = new T.SpotLight(0xff5a8a, 90, 40, .45, .8, 1.4); washA.position.set(-14, top + 12, 6); washA.target.position.set(-7, top, -10);
+  const washB = new T.SpotLight(0xffb070, 90, 40, .45, .8, 1.4); washB.position.set(14, top + 12, 6); washB.target.position.set(7, top, -10);
+  const ground = new T.Group(); ground.add(shadowed(stage), lip);
+  g.add(washA, washA.target, washB, washB.target);
+  g.add(room, ground, curtain, beam, shadowed(piano), shadowed(bass), shadowed(mic), tables);
+  g.rotation.y = Math.PI; // White's seat looks toward +z: the band plays behind Black's side of the board
+  return {
+    group: g, ground, floor: 15,
+    light: { key: 0xffd9a8, keyI: 330, keyPos: [0, 14, 1.5], keyAngle: .5, penumbra: .55, rim: 0x6a3cff, rimI: .55, rimPos: [-10, 5, -14], sky: 0x1a0e08, gnd: 0x050302, hemiI: .38, fog: 0x070403, fogD: 0, exposure: 1.05, bg: 0x030202, env: .16 },
+    update(t) {
+      (curtain.material as T.ShaderMaterial).uniforms.t.value = t;
+      // candles breathe, each on its own beat
+      candles.forEach((c, i) => { c.intensity = 5 + 1.4 * Math.sin(t * 7.3 + i * 2.1) * Math.sin(t * 2.9 + i); });
+    },
+  };
+}
+
 export function buildWorld(id: Exclude<WorldId, 'lab'>, top: number): Built {
-  return { sea, clouds, aurora, orbit, wr104 }[id](top);
+  return { sea, clouds, aurora, orbit, wr104, club }[id](top);
 }

@@ -487,3 +487,13 @@ button[data-tip]{cursor:pointer}
 .tier[data-t="10"] .ink{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 .tier[data-t="10"]>*:not(.ink){position:relative;text-shadow:0 1px 8px rgba(0,0,0,.9)}
 .tier[data-t="10"]:after{content:'';position:absolute;inset:0;z-index:-1;box-shadow:inset 0 0 0 1px rgba(230,170,90,.35),inset 0 0 30px rgba(0,0,0,.6);pointer-events:none}
+.pname{font:600 20px var(--serif);color:var(--ivory);letter-spacing:.02em;margin-bottom:6px}
+.pname.low{margin:12px 0 0;font-size:16px;color:var(--brass)}
+
+/* ── ending (v1.0) ── */
+body.ending #hud,body.ending #toast,body.ending #screen,body.ending #spec-hint{display:none!important}
+#credits-roll{position:fixed;left:0;right:0;bottom:12vh;z-index:30;display:grid;place-items:center;pointer-events:none}
+#credits-roll .card{display:grid;gap:8px;text-align:center;max-width:min(760px,90vw)}
+#credits-roll b{font:600 15px var(--serif);letter-spacing:.14em;color:var(--brass)}
+#credits-roll span{font:400 15px/1.8 var(--serif);color:var(--muted)}
+#end-glyph{position:fixed;inset:0;z-index:40;display:grid;place-items:center;font:500 min(26vh,220px)/1 var(--serif);color:#c9a35a;text-shadow:0 0 40px rgba(201,163,90,.25);pointer-events:none;opacity:0}

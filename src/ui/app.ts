@@ -1,7 +1,7 @@
 import './style.css';
 import { Stage, X, Z, type Quality } from '../render/stage';
 import { sketch } from '../render/aim';
-import { fromFen, toFen, legal, make, status, inCheck, kingSq, pseudo, other, name, parse, START, file, rank, cheb, MASS, pliesToCollapse, type Pos, type Move, type Mode, type Kind, type Side, type Outcome } from '../engine/rules';
+import { fromFen, toFen, legal, make, status, inCheck, kingSq, pseudo, other, name, parse, START, file, rank, cheb, MASS, pliesToCollapse, ringOf, type Pos, type Move, type Mode, type Kind, type Side, type Outcome } from '../engine/rules';
 import { choose, rng, LEVEL_NAME, type Level } from '../engine/ai';
 import { EXPERIMENTS } from '../engine/lessons';
 import { sightings, belief, intentions, resolve, apply } from '../engine/fog';
@@ -13,6 +13,8 @@ import { Loader } from './loader';
 import { WORLDS, TIER_WORLD, type WorldId } from '../render/worlds';
 import { DEFAULT_LOOK, NAMES, PART_NAMES, FACTORY, type Look, type Part, type MatSpec } from '../render/looks';
 import { colorPicker } from './picker';
+import { Music } from './music';
+import { OST, trackFor } from '../content/ost';
 import { quote, typewrite, iconSvg } from './words';
 import { Ink } from './ink';
 let ink: Ink | null = null;
@@ -86,6 +88,36 @@ function think(p: Pos, m: Mode, lvl: Level, hist: string[]): Promise<Move | null
 // ── state ────────────────────────────────────────────────────────────────
 const settings = loadSettings();
 const sound = new Sound(); sound.setVolume(settings.volume); sound.setMuted(settings.muted);
+// ── music: the scene decides the track; the player crossfades and never restarts the same track ──
+const music = new Music(() => sound.context()); music.setVolume(settings.music); music.setMuted(settings.muted);
+const heard = new Set<number>((() => { try { return JSON.parse(store.get('v1:ost') || '[1]') as number[]; } catch { return [1]; } })());
+/** A record joins the shelf for good (a short notice the first time). */
+function unlockTrack(no: number) {
+  if (heard.has(no)) return;
+  heard.add(no); store.set('v1:ost', JSON.stringify([...heard]));
+  const t = OST.find(x => x.no === no); if (t) toast('새 음반을 얻었습니다. ' + String(no).padStart(2, '0') + '  ' + t.title, 3600);
+}
+let resultTrack = 0, crisis = false, ending = false;
+function desiredTrack(): number {
+  if (ending) return 14;
+  if (resultTrack) return resultTrack;
+  if (stage.world === 'lab' && stage.moody) return 8;
+  if (crisis) return 10;
+  if (match) return 9;
+  if (screen === 'title' || screen === 'boot') return 1;
+  return trackFor(stage.world);
+}
+setInterval(() => {
+  const no = desiredTrack();
+  if (screen !== 'boot' && no) { music.play(no); if (no !== 1 && OST.find(t => t.no === no)?.unlock === 'world') unlockTrack(no); }
+  // crisis: the clock is short, the ring under your king is about to fall, or your king is in check with almost nothing left
+  if (!crisis && (screen === 'play') && !busy) {
+    const mine = pos.board.filter(x => x?.side === me).length;
+    const doomed = (() => { const k = kingSq(pos, me); return k >= 0 && pliesToCollapse(pos) <= 2 && ringOf(k) === (pos.fallen ?? 0); })();
+    const lowClock = !!match && clock !== null && clockLeft(me) < 30_000;
+    if (lowClock || doomed || (inCheck(pos, mode) && pos.turn === me && mine <= 3)) { crisis = true; unlockTrack(10); }
+  }
+}, 400);
 const stage = new Stage($('stage'), sound);
 stage.quality = settings.quality;
 type Screen = 'boot' | 'title' | 'play' | 'lesson' | 'puzzle' | 'over';
@@ -138,6 +170,8 @@ function register(id: string, where = '') {
   codex[id] = { t: Date.now(), n: 1, img: stage.set ? stage.snapshot(320, 180) : '', where };
   saveCodex(codex);
   discovery(e.no, e.name, () => sound.found());
+  // the bonus track: every phenomenon in the codex witnessed
+  if (ENTRIES.every(x => codex[x.id])) unlockTrack(13);
 }
 function witness(before: Pos, out: Outcome, mover: Side) {
   const where = screen === 'puzzle' && puz ? '문제 ' + pad(puz.id) : screen === 'lesson' ? '실험 노트' : (variant === 'light' ? '光 ' : '대국 ') + moveNo + '수';
@@ -212,6 +246,7 @@ async function boot() {
 let titleToken = 0;
 const DEMO = '8/8/8/8/Q2qqqq1/8/8/8 w - - 0 1';
 let flickTimer = 0;
+stage.onLamp = on => { if (on) unlockTrack(8); };
 stage.onFlick = () => {
   register('flick', '타이틀');
   clearTimeout(flickTimer);
@@ -222,7 +257,7 @@ stage.onFlick = () => {
   }, 4000);
 };
 async function title(instant: boolean) {
-  screen = 'title'; busy = false; selected = -1;
+  screen = 'title'; busy = false; selected = -1; resultTrack = 0; crisis = false;
   const token = ++titleToken;
   $('hud').hidden = true; $('note').hidden = true; stage.chalk.clearNow(); stage.clearStrobe();
   stage.writeBlackboard([]); board = []; stage.setLamp(2700); sound.setPitch(0);
@@ -261,7 +296,7 @@ function showTitleMenu(instant: boolean) {
     + row('t-online', '06', '온라인', netConfigured() ? '랭킹전 / 순위표' : '서버 미설정')
     + row('t-set', '07', '설정', '')
     + '</div></div>'
-    + '<div class="foot l"><span class="lbl">Red Nebula / v0.9</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
+    + '<div class="foot l"><span class="lbl">Red Nebula / v1.0</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
   $('t-start').onclick = () => { sound.unlock(); if (tutorialDone()) matchSetup(); else { toast('처음이시군요. 실험 노트부터 시작합니다'); controls(); } };
   $('t-book').onclick = () => { sound.unlock(); openBook(); };
   $('t-codex').onclick = () => { sound.unlock(); openCodex(); };
@@ -269,7 +304,7 @@ function showTitleMenu(instant: boolean) {
   $('t-set').onclick = () => openSettings(() => showTitleMenu(true));
   $('t-look').onclick = openLook;
   $('t-online').onclick = () => { sound.unlock(); openOnline(); };
-  $('t-sound').onclick = () => { settings.muted = !settings.muted; sound.setMuted(settings.muted); saveSettings(settings); showTitleMenu(true); };
+  $('t-sound').onclick = () => { settings.muted = !settings.muted; sound.setMuted(settings.muted); music.setMuted(settings.muted); saveSettings(settings); showTitleMenu(true); };
   $('t-credits').onclick = credits;
   $('t-mark').onclick = e => { e.stopPropagation(); spin($('t-mark'), $('t-mark')); };
   wireRows($('screen'));
@@ -328,9 +363,10 @@ function credits() {
     + '<p><b>범선</b> Poly Haven 「Ship Pinnace」 (CC0).</p>'
     + '<p><b>바다 / 구름</b> FFT 바다: dli/waves © David Li (MIT) 이식 / 볼류메트릭 구름 / 대기: takram three-geospatial (MIT) / postprocessing (Zlib).</p>'
     + '<p><b>라이브러리</b> three.js (MIT), Rapier 물리 (Apache-2.0), GSAP (GreenSock 표준 라이선스, 무료), Draco & Basis Universal 디코더 (Apache-2.0). 온라인: Colyseus (MIT), Firebase (Apache-2.0). 규칙 검증: chess.js (BSD-2).</p>'
-    + '<p><b>소리</b> 전부 실시간 합성.</p></div><div class="acts"><button class="btn" id="c-back">돌아가기 <span class="k">Esc</span></button></div></div></div>';
+    + '<p><b>음악</b> Original Soundtrack 14곡, 작곡 Red Nebula.</p><p><b>효과음</b> 전부 실시간 합성.</p></div><div class="acts">' + (store.get('v1:ending') === '1' ? '<button class="btn" id="c-end">엔딩 다시 보기</button>' : '') + '<button class="btn" id="c-back">돌아가기 <span class="k">Esc</span></button></div></div></div>';
   openPanel($('screen').firstElementChild!);
   $('c-back').onclick = back;
+  document.getElementById('c-end')?.addEventListener('click', () => { sound.unlock(); void playEnding(); });
 }
 
 // ── easter egg: 衝 turns over in 3D; ten turns and it burns ─────────────
@@ -363,7 +399,7 @@ $('logo').onclick = () => spin($('logo-spin'), $('logo'));
 // ── a game ───────────────────────────────────────────────────────────────
 function resetBoard(fen: string) {
   titleToken++; stage.flickMode = false; stage.camLocked = false;
-  pos = fromFen(fen); truth = pos; hist = [pos]; outs = []; tally = newTally(); me = 'w'; stage.homeYaw = 0;
+  pos = fromFen(fen); truth = pos; hist = [pos]; outs = []; tally = newTally(); me = 'w'; stage.homeYaw = 0; resultTrack = 0; crisis = false;
   stage.showStale(new Map()); history = []; moveNo = 0; selected = -1; busy = false;
   stage.chalk.clearNow(); stage.clearStrobe(); stage.sync(pos);
   $('case-me').innerHTML = ''; $('case-them').innerHTML = '';
@@ -635,6 +671,7 @@ async function lightTurn(m: Move) {
   setStatus('멀리 있는 것일수록 과거의 모습입니다', false, '光 / 백');
 }
 function resultPanel(win: boolean, draw: boolean, sub: string) {
+  resultTrack = win ? 11 : draw ? 0 : 12; if (resultTrack) unlockTrack(resultTrack);
   win ? sound.win() : draw ? sound.tick() : sound.lose();
   $('screen').className = 'dim';
   $('screen').innerHTML = '<div class="panel dlg result"><div class="ph"><span class="lbl">경기 기록</span><span class="lbl">' + moveNo + '수</span></div><div class="pb">'
@@ -796,19 +833,23 @@ const rec = (id: number) => (book[id] ??= { tries: 0 });
 const isTorn = (id: number) => book[id]?.torn === today();
 function tierSolved(t: number) { return PUZZLES.filter(p => p.tier === t && book[p.id]?.solved).length; }
 function tierOpen(t: number) { return t === 1 || tierSolved(t - 1) >= 7 || store.get('v1:allopen') === '1'; }
+/** Korean particle after a word: 을/를, 과/와 (by whether the last syllable has a final consonant). */
+const josa = (w: string, withF: string, without: string) => { const c = w.charCodeAt(w.length - 1); return w + ((c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28) ? withF : without); };
 function goalText(p: Puzzle): string {
-  if (p.text) return p.text;
   const n = ['', '한 수로', '두 수로', '세 수로'][p.depth];
-  if (p.goal.type === 'mate') return (p.depth === 1 ? '한 수' : '두 수') + ' 안에 메이트';
-  const keep = p.goal.keep ? '. 백은 하나도 잃지 말 것' : '';
-  if (p.goal.type === 'drop') return n + ' 흑 기물 ' + p.goal.n + '개를 떨어뜨려라' + keep;
-  const st = fromFen(p.fen);
-  return n + ' 표시한 ' + p.goal.squares.map(s => '흑 ' + KO[st.board[s]!.kind]).join('과 ') + '을 떨어뜨려라' + keep;
+  if (p.goal.type === 'mate') return (p.depth === 1 ? '한 수' : '두 수') + ' 안에 흑 킹을 떨어뜨리세요';
+  const keep = p.goal.keep ? ' 백 기물은 하나도 잃으면 안 됩니다.' : '';
+  if (p.goal.type === 'drop') return n + ' 흑 기물 ' + p.goal.n + '개를 떨어뜨리세요.' + keep;
+  const st = fromFen(p.fen), names = p.goal.squares.map(s => '흑 ' + KO[st.board[s]!.kind]);
+  const list = names.length > 1 ? josa(names[0], '과', '와') + ' ' + names.slice(1).join(' ') : names[0];
+  return n + ' 표시한 ' + josa(list, '을', '를') + ' 떨어뜨리세요.' + keep;
 }
 function stepText() {
   if (!puz) return '';
-  if (puz.seals.includes('宣')) return '수를 ' + puz.depth + '개 선언하고 실행';
-  return puz.depth === 1 ? '한 수' : '수 ' + (pz.moves.length + 1) + ' / ' + puz.depth;
+  // the status bar shows the problem's name (the number stays in the label); steps follow in brackets
+  const nm = puz.name ?? (puz.depth === 1 ? '한 수' : '');
+  if (puz.seals.includes('宣')) return nm + '  (수 ' + puz.depth + '개를 선언하고 실행)';
+  return puz.depth === 1 ? nm : nm + '  (수 ' + (pz.moves.length + 1) + ' / ' + puz.depth + ')';
 }
 const declaring = () => !!puz && puz.seals.includes('宣') && !busy;
 let seenSeals: string[] = (() => { try { return JSON.parse(store.get('v1:seals') || '[]'); } catch { return []; } })();
@@ -844,7 +885,7 @@ function renderCard() {
   if (!puz) return;
   const p = puz, r = book[p.id];
   $('pcard').innerHTML = '<div class="ph"><span class="lbl">No. ' + pad(p.id) + '</span>' + stars(p.tier) + '</div><div class="pb">'
-    + (p.title ? '<div class="lbl" style="color:var(--brass);margin-bottom:4px">' + p.title + '</div>' : '') + '<div class="goal">' + goalText(p) + '</div>'
+    + (p.name ? '<div class="pname">' + p.name + '</div>' : '') + '<div class="goal">' + goalText(p) + '</div>'
     + '<div class="seals">' + (p.seals.length ? p.seals.map(s => sealChip(s)).join('') : '<span class="lbl">제약 없음</span>') + '</div>'
     + '<div class="meta"><span class="lbl">' + TIERS[p.tier - 1].star + ' / ' + TIERS[p.tier - 1].cls + '</span><span class="lbl">시도 ' + (r?.tries ?? 0) + (r?.solved ? ' / 解' : '') + '</span></div></div>';
 }
@@ -873,7 +914,7 @@ async function runDeclared() {
   busy = true; $('tape').hidden = true; stage.chalk.erase(220);
   for (let i = 0; i < pz.declared.length; i++) {
     const m = findMove(targetMoves(pos), pz.declared[i]);
-    if (!m) { toast(['첫', '두', '세'][i] + ' 번째 수를 둘 수 없습니다. ' + pz.declared[i].slice(0, 2) + '에 움직일 수 있는 백 기물이 없거나 길이 막혔다', 3200); return failPuzzle(); }
+    if (!m) { toast(['첫', '두', '세'][i] + ' 번째 수를 둘 수 없습니다. ' + pz.declared[i].slice(0, 2) + '에 움직일 수 있는 백 기물이 없거나 길이 막혔습니다', 3200); return failPuzzle(); }
     const done = await stepPuzzle(m);
     if (done) return;
   }
@@ -912,7 +953,7 @@ async function failPuzzle() {
   sound.fail();
   if (p.seals.includes('一')) {
     r.torn = today(); saveBook(book);
-    sound.tear(); await stamp('破', '실패. 문제지가 찢어졌다. 내일 다시 열린다', () => sound.stamp());
+    sound.tear(); await stamp('破', '실패했습니다. 문제지가 찢어졌습니다. 내일 다시 열립니다', () => sound.stamp());
     if (puz === p) openBook(p.tier, p.id);
     return;
   }
@@ -935,6 +976,8 @@ async function solvedPuzzle() {
   if (p.tier >= 10) register('solve10', '문제 ' + pad(p.id));
   await stamp('解', '', () => sound.stamp());
   if (puz !== p || screen !== 'puzzle') return;
+  // the hundredth problem: the ending plays (once by itself; later from the credits)
+  if (PUZZLES.every(q => book[q.id]?.solved) && store.get('v1:ending') !== '1') { await wait(1200); void playEnding(); return; }
   // the next problem only within this tier: a finished tier sends you back to the book to open the next one yourself
   const next = PUZZLES.find(q => q.id > p.id && q.tier === p.tier && !book[q.id]?.solved && !isTorn(q.id));
   const tierDone = PUZZLES.filter(q => q.tier === p.tier).every(q => book[q.id]?.solved);
@@ -946,7 +989,7 @@ async function solvedPuzzle() {
     + '<div><span class="lbl">' + (mate ? '첫 수 후보' : '탐색한 수순') + '</span><b id="sv-total" style="color:' + heatColor(heat(p)) + '">0</b></div>'
     + '<div><span class="lbl">' + (mate ? '강제 메이트' : '해답') + '</span><b id="sv-sol" style="color:' + heatColor(heat(p)) + '">0</b></div>'
     + '<div><span class="lbl">시도</span><b>' + r.tries + (firstTry ? ' / 一發' : '') + '</b></div></div>'
-    + '<p class="sub" id="sv-rare" style="opacity:0">엔진이 ' + p.total.toLocaleString() + '가지를 전부 계산했다. 그중 답은 ' + p.solutions + '가지. ' + (p.total / p.solutions >= 100 ? '상위 ' + (100 * p.solutions / p.total).toFixed(p.total / p.solutions >= 10000 ? 3 : 2) + '%의 수를 찾았다.' : '맞는 수를 골라냈다.') + '</p></div>'
+    + '<p class="sub" id="sv-rare" style="opacity:0">엔진이 ' + p.total.toLocaleString() + '가지 수순을 전부 계산했습니다. 그중 답은 ' + p.solutions + '가지입니다. ' + (p.total / p.solutions >= 100 ? '상위 ' + (100 * p.solutions / p.total).toFixed(p.total / p.solutions >= 10000 ? 3 : 2) + '%의 수를 찾았습니다.' : '맞는 수를 골라냈습니다.') + '</p></div>'
     + (tierDone ? '<p class="sub tierdone">' + TIERS[p.tier - 1].star + ' 단계를 모두 풀었습니다. 문제집에서 다음 단계를 열어 보세요.</p>' : '')
     + '<div class="idx">' + (next ? row('s-next', '01', '다음 문제', 'No. ' + pad(next.id), 'main') : '') + row('s-book', next ? '02' : '01', '문제집으로', '', next ? '' : 'main') + row('s-again', next ? '03' : '02', '다시 보기', '') + '</div></div></div>';
   openPanel($('screen').firstElementChild!); wireRows($('screen')); reveal($('screen'));
@@ -993,7 +1036,7 @@ function renderBook(anim = false) {
       + '<div class="sealkey">' + (introSeals.length ? introSeals.map(s => '<span class="seal">' + s + '</span><span>' + SEAL_TEXT[s] + '</span>').join('') : '<span></span><span>조준 판서가 결과를 전부 보여 준다</span>') + '</div></div>'
       : '<div><h2>잠긴 단계</h2><p class="sub">앞 단계에서 7문제를 풀면 열립니다.</p></div>')
     + '<div class="cells">' + cells + '</div>'
-    + (!open ? '' : '<div class="detail"><div><span class="lbl">No. ' + pad(sp.id) + (sp.title ? ' / ' + sp.title : '') + '</span><div class="goal" style="margin-top:6px">' + goalText(sp) + '</div><div class="seals">' + seals + '</div>'
+    + (!open ? '' : '<div class="detail"><div><span class="lbl">No. ' + pad(sp.id) + '' + '</span><div class="goal" style="margin-top:6px">' + goalText(sp) + '</div><div class="seals">' + seals + '</div>' + (sp.name && (r?.solved || r?.tries) ? '<div class="pname low">' + sp.name + '</div>' : sp.name ? '<div class="pname low">' + sp.name + '</div>' : '')
     + '<div class="facts"><div><span class="lbl">' + (sp.goal.type === 'mate' ? '첫 수 후보' : '가능한 수순') + '</span><b style="color:' + heatColor(heat(sp)) + '">' + sp.total.toLocaleString() + '</b></div><div><span class="lbl">' + (sp.goal.type === 'mate' ? '강제 메이트' : '해답') + '</span><b style="color:' + heatColor(heat(sp)) + '">' + (r?.solved ? sp.solutions : '?') + '</b></div><div><span class="lbl">시도</span><b>' + (r?.tries ?? 0) + '</b></div><div><span class="lbl">난도</span><b>' + sp.score.toFixed(1) + '</b></div></div></div>'
     + '<div class="go" style="display:flex;flex-direction:column;gap:8px"><button class="btn main" id="b-go"' + (open && !isTorn(sp.id) ? '' : ' disabled') + '>' + (isTorn(sp.id) ? '내일 다시' : r?.solved ? '다시 풀기' : '풀기') + ' <span class="k">ENTER</span></button><button class="btn" id="b-back">돌아가기 <span class="k">ESC</span></button></div></div>')
     + (open ? '' : '<div class="detail" style="grid-template-columns:1fr auto"><div></div><div class="go"><button class="btn" id="b-back">돌아가기 <span class="k">ESC</span></button></div></div>')
@@ -1215,8 +1258,6 @@ function openOnline() {
     const q = queueState(), w = document.getElementById('rk-wait'); if (q.state === 'searching' && w) w.textContent = fmtWait(serverNow() - q.since);
   }, 500);
   void netConnect();
-  // while waiting in the lobby, quietly load the ship so ranked games can be played at sea too
-  if (stage.needsPrepare('sea')) void stage.prepareWorld('sea', () => {}).catch(() => {});
   const close = () => { acctOff(); qOff(); netOff?.(); netOff = null; };
   onlineClose = close;
   $('n-retry').onclick = async () => { sound.tick(); await netDisconnect(); void netConnect(); };
@@ -1239,6 +1280,7 @@ const REASON_KO: Record<string, string> = {
 type Seat = { color: Side; tc: string; opponent: { name: string; rating: number; provisional: boolean }; open(ev: MatchEvents): Promise<Match | null> };
 onMatched(m => void startOnline(m));
 async function startOnline(m: Seat) {
+  unlockTrack(9);
   onlineClose?.(); onlineClose = null;
   sound.stamp(); toast('상대를 찾았습니다. ' + m.opponent.name + ' (' + m.opponent.rating + (m.opponent.provisional ? '?' : '') + ')');
   plies = 0; drawOffer = null; awayUntil = 0; clock = null; netChain = Promise.resolve();
@@ -1249,9 +1291,8 @@ async function startOnline(m: Seat) {
   stage.lampFlicker(true); stage.setLamp(2700); sound.setPitch(0); sound.ambience(true);
   pyramid = false; $('btn-pyr').hidden = true; stage.setPyramid(false, 0, new Map());
   busy = true; // until the server says we may move
-  // the clock is live: never put a loading screen in front of the board. only worlds that are already loaded
-  const ready = (['lab', 'sea', 'clouds'] as WorldId[]).filter(id => !stage.needsPrepare(id));
-  const dropping = stage.dropIn(350, goWorld(ready[Math.floor(Math.random() * ready.length)] ?? 'lab', false));
+  // ranked games are played on their own stage (built instantly, no loading screen while the clock is live)
+  const dropping = stage.dropIn(350, goWorld('club', false));
   setStatus('상대를 기다리는 중입니다', false, '衝 랭킹 / ' + m.tc);
   try {
     match = await m.open({
@@ -1265,7 +1306,7 @@ async function startOnline(m: Seat) {
       end: e => { netChain = netChain.then(() => onlineEnd(e)); },
       lost: () => { if (match) toast('서버와 연결이 끊어졌습니다'); },
     });
-    if (!match) throw new Error('자리가 없어졌다');
+    if (!match) throw new Error('자리가 없어졌습니다');
   } catch (e) { toast('대국에 들어가지 못했습니다. ' + (e instanceof Error ? e.message : e)); title(true); }
 }
 /** After a refresh: if this tab was in a ranked game a moment ago, sit back down. */
@@ -1374,6 +1415,7 @@ async function onlineEnd(e: MatchEnd) {
   setStatus(e.result === 'aborted' ? '중단' : '대국 종료. ' + (REASON_KO[e.reason] ?? e.reason), false, '衝 랭킹 / ' + (onlineInfo?.tc ?? ''));
   if (e.reason === 'checkmate') await finale(); else await wait(500);
   ab ? sound.tick() : win ? sound.win() : draw ? sound.tick() : sound.lose();
+  resultTrack = ab || draw ? 0 : win ? 11 : 12; if (resultTrack) unlockTrack(resultTrack);
   const rc = e.ratings?.[me];
   const ratingLine = rc ? '<div class="rating-change ' + (rc.delta > 0 ? 'up' : rc.delta < 0 ? 'down' : '') + '"><span>' + rc.before + '</span><i>→</i><b>' + rc.after + (rc.provisional ? '?' : '') + '</b><em>' + (rc.delta > 0 ? '+' : '') + rc.delta + '</em></div>' : ab ? '<p class="sub">레이팅 변화 없음</p>' : '';
   $('screen').className = 'dim';
@@ -1387,12 +1429,93 @@ async function onlineEnd(e: MatchEnd) {
   $('r-home').onclick = () => { void m?.leave(); title(true); };
 }
 
+// ── ending: after the hundredth problem, back to where it began ──────────
+// The nebula slows and stops, the music fades, the lab returns in the dark. Two engines play one slow game while the
+// camera drifts away and the credits pass; the lamp goes out; only 衝 remains; then the title. Plays once by itself,
+// and can be watched again from the credits.
+const CREDITS: [string, string][] = [
+  ['衝', ''],
+  ['기획, 개발, 음악', 'Red Nebula'],
+  ['Original Soundtrack', '衝  The First Law  Drift  Nocturne  Absolute Zero  Inertia  Beyond Causality\nLights Out  Gambit  Sudden Death  Checkmate  Rematch  Paradox  After the Last Move'],
+  ['체스 세트', '"A Beautiful Game", ASWF (MaterialX), glTF Ed Mackey, CC BY 4.0'],
+  ['범선', 'Poly Haven 「Ship Pinnace」, CC0'],
+  ['바다와 구름', 'dli/waves, David Li (MIT)  /  takram three-geospatial (MIT)'],
+  ['물리와 소리', 'Rapier (Apache-2.0)  /  모든 효과음은 실시간 합성'],
+  ['', '끝까지 함께해 주셔서 고맙습니다.'],
+];
+let endingToken = 0;
+async function playEnding() {
+  const token = ++endingToken, alive = () => token === endingToken;
+  store.set('v1:ending', '1');
+  busy = true; screen = 'over'; selected = -1;
+  clearScreen(); $('note').hidden = true;
+  // 1. the nebula's turning slows to a stop while the music fades and the room goes dark
+  const fade = $('fade');
+  await new Promise<void>(r => gsap.to(stage, { worldSpeed: 0, duration: 4.5, ease: 'power2.out', onComplete: () => r() }));
+  music.stop(3.5);
+  await new Promise<void>(r => { gsap.to(fade, { opacity: 1, duration: 3.2, ease: 'power2.in', onComplete: () => r() }); });
+  if (!alive()) return;
+  // 2. the lab, no HUD; the last theme begins
+  document.body.classList.add('ending');
+  $('hud').hidden = true;
+  ending = true; resultTrack = 0; crisis = false;
+  await goWorld('lab', false);
+  stage.worldSpeed = 1; stage.setMood(false, true); stage.lampFlicker(true); stage.setLamp(2700);
+  resetBoard(START); stage.resetCamera(); stage.aimX = 0; stage.aimZ = -.4;
+  await wait(600);
+  gsap.to(fade, { opacity: 0, duration: 3.5, ease: 'power1.out' });
+  const t0 = performance.now(), D = 200_000; // the theme's running time
+  // 3. the camera drifts away from the board for the whole song
+  const p0 = stage.pitch, d0 = stage.dist;
+  gsap.to(stage, { pitch: .62, duration: 175, ease: 'sine.inOut' });
+  gsap.to(stage, { dist: 62, duration: 175, ease: 'sine.inOut' });
+  // 4. credits, one card at a time
+  const cr = document.createElement('div'); cr.id = 'credits-roll'; document.body.append(cr);
+  void (async () => {
+    await wait(9000);
+    for (const [h, b] of CREDITS) {
+      if (!alive()) return;
+      cr.innerHTML = '<div class="card"><b>' + h + '</b><span>' + b.replace(/\n/g, '<br>') + '</span></div>';
+      gsap.fromTo(cr.firstElementChild, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 2.2, ease: 'power2.out' });
+      await wait(14500);
+      if (!alive()) return;
+      await new Promise<void>(r => gsap.to(cr.firstElementChild, { opacity: 0, duration: 2, onComplete: () => r() }));
+    }
+  })();
+  // 5. two engines play one slow game (real rules, real animation and sound)
+  while (alive() && performance.now() - t0 < 168_000 && !status(pos, 'clash', history).over) {
+    const m = await think(pos, 'clash', 2, history);
+    if (!m || !alive()) break;
+    await play(m);
+    const left = 168_000 - (performance.now() - t0);
+    await wait(Math.min(5200, Math.max(1800, left / 30)));
+  }
+  while (alive() && performance.now() - t0 < 176_000) await wait(500);
+  if (!alive()) return;
+  // 6. the lamp goes out; only 衝 is left in the dark
+  stage.lampFlicker(false); sound.unlock();
+  await wait(900);
+  gsap.to(fade, { opacity: 1, duration: 2.5 });
+  const glyph = document.createElement('div'); glyph.id = 'end-glyph'; glyph.textContent = '衝'; document.body.append(glyph);
+  gsap.fromTo(glyph, { opacity: 0 }, { opacity: 1, duration: 4, delay: 1.5, ease: 'power1.inOut' });
+  // 7. let the music ring out, then the title
+  while (alive() && performance.now() - t0 < D + 3000 && music.playing === 14) await wait(500);
+  if (!alive()) return;
+  await new Promise<void>(r => gsap.to(glyph, { opacity: 0, duration: 3, onComplete: () => r() }));
+  glyph.remove(); cr.remove();
+  ending = false; unlockTrack(14);
+  document.body.classList.remove('ending');
+  gsap.killTweensOf(stage); stage.pitch = p0; stage.dist = d0; stage.lampFlicker(true);
+  gsap.to(fade, { opacity: 0, duration: 2 });
+  title(true);
+}
+
 // ── settings ─────────────────────────────────────────────────────────────
 const Q_NAME: Record<Quality, string> = { auto: '자동', ultra: '최고', high: '높음', mid: '중간', low: '낮음' };
 const Q_HINT: Record<Quality, string> = {
-  auto: '기본 화질. 30fps 아래로 떨어질 때만 단계적으로 낮춘다.',
-  ultra: '원본 고해상도 체스 세트 / 고정 화질. 새로고침 후 적용된다.',
-  high: '기본 화질 고정. 자동으로 낮추지 않는다.',
+  auto: '기본 화질입니다. 30fps 아래로 떨어질 때만 단계적으로 낮춥니다.',
+  ultra: '원본 고해상도 체스 세트, 고정 화질입니다. 새로고침하면 적용됩니다.',
+  high: '기본 화질로 고정합니다. 자동으로 낮추지 않습니다.',
   mid: '해상도 1.25배 / 유리 ¼ / 그림자 1024.',
   low: '해상도 1배 / 유리 ¼ / 그림자 1024 / 필름 그레인 끔.',
 };
@@ -1403,7 +1526,8 @@ function openSettings(back: () => void, anim = true) {
     + '<div class="line"><span class="lbl">화질</span>' + seg('quality', (Object.keys(Q_NAME) as Quality[]).map(q => [q, Q_NAME[q]]), settings.quality) + '<span class="hint">' + Q_HINT[settings.quality] + '</span></div>'
     + '<div class="line"><span class="lbl">FPS 표시</span>' + seg('fps', [['0', '끔'], ['1', '켬']], settings.fps ? '1' : '0') + '</div>'
     + '<div class="line"><span class="lbl">소리</span>' + seg('muted', [['0', '켬'], ['1', '끔']], settings.muted ? '1' : '0') + '</div>'
-    + '<div class="line"><span class="lbl">음량</span><input type="range" id="s-vol" min="0" max="100" value="' + Math.round(settings.volume * 100) + '"></div>'
+    + '<div class="line"><span class="lbl">효과음</span><input type="range" id="s-vol" min="0" max="100" value="' + Math.round(settings.volume * 100) + '"></div>'
+    + '<div class="line"><span class="lbl">음악</span><input type="range" id="s-mus" min="0" max="100" value="' + Math.round(settings.music * 100) + '"></div>'
     + '<div class="line"><span class="lbl">조준 판서</span>' + seg('aim', [['1', '켬'], ['0', '끔']], settings.aim ? '1' : '0') + '</div>'
     + '<div class="line"><span class="lbl">인트로</span>' + seg('intro', [['always', '매번'], ['first', '첫 실행만']], settings.intro) + '</div>'
     + '<div class="line"><span class="lbl">기록</span><div><button class="btn" id="s-wipe" title="문제집, 도감, 튜토리얼 기록을 모두 지운다. 되돌릴 수 없다.">진행 기록 지우기</button></div><span class="hint">문제집 / 도감 / 튜토리얼 기록을 모두 지운다. 되돌릴 수 없다.</span></div>'
@@ -1421,6 +1545,7 @@ function openSettings(back: () => void, anim = true) {
   });
   ($('s-vol') as HTMLInputElement).oninput = e => { settings.volume = Number((e.target as HTMLInputElement).value) / 100; sound.setVolume(settings.volume); saveSettings(settings); };
   ($('s-vol') as HTMLInputElement).onchange = () => sound.tick();
+  ($('s-mus') as HTMLInputElement).oninput = e => { settings.music = Number((e.target as HTMLInputElement).value) / 100; music.setVolume(settings.music); saveSettings(settings); };
   $('s-wipe').onclick = () => {
     if (!confirm('문제집 / 도감 / 튜토리얼 기록을 모두 지울까요? 되돌릴 수 없습니다.')) return;
     for (const k of ['v1:book', 'v1:codex', 'v1:seals', 'tutorial']) store.del(k);
@@ -1522,7 +1647,7 @@ buildLogo();
 void boot();
 
 if (import.meta.env.DEV) Object.assign(window, { shou: {
-  stage, get pos() { return pos; }, newGame, experiment, controls, title, commit, onSquare, openBook, openCodex, openPuzzle, PUZZLES, register,
+  stage, music, playEnding, get pos() { return pos; }, newGame, experiment, controls, title, commit, onSquare, openBook, openCodex, openPuzzle, PUZZLES, register,
   click: (s: string) => onSquare(parse(s), 0), hover: (s: string) => onHover(parse(s)),
   pick: (o: number) => (document.querySelector('[data-o="' + o + '"]') as HTMLButtonElement)?.click(),
   setMode: (m: Mode) => { mode = m; }, legal: () => legal(pos, mode), unlockAll: () => store.set('v1:allopen', '1'),

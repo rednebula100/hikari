@@ -1,0 +1,79 @@
+// Background music. Tracks are streamed on demand (never preloaded together), crossfade when the scene changes,
+// and loop by crossfading their own tail into their head so the seam is not heard. A scene that asks for the track
+// already playing changes nothing (menus never restart the music).
+import { OST } from '../content/ost'
+
+const base = import.meta.env.BASE_URL + 'music/'
+const opus = typeof Audio !== 'undefined' && !!new Audio().canPlayType('audio/webm; codecs=opus')
+const url = (no: number) => base + String(no).padStart(2, '0') + (opus ? '.webm' : '.m4a')
+const FADE = 1.8, LOOP_FADE = 3.2
+
+interface Voice { no: number; el: HTMLAudioElement; g: GainNode; src: MediaElementAudioSourceNode; looped: boolean }
+
+export class Music {
+  private ctx: AudioContext | null = null
+  private master: GainNode | null = null
+  private voices: Voice[] = []
+  private want = 0          // the track the scene asks for (0 = silence)
+  private timer = 0
+  volume = .7
+  muted = false
+  /** called when a track starts for real (the shelf marks it as heard) */
+  onStart: (no: number) => void = () => {}
+
+  constructor(private context: () => AudioContext | null) {}
+
+  private ensure() {
+    if (this.ctx) return this.ctx
+    const c = this.context(); if (!c) return null
+    this.ctx = c
+    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : this.volume; this.master.connect(c.destination)
+    this.timer = window.setInterval(() => this.watch(), 250)
+    return c
+  }
+  setVolume(v: number) { this.volume = v; this.apply() }
+  setMuted(m: boolean) { this.muted = m; this.apply() }
+  private apply() { if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, .15) }
+  get playing() { return this.want }
+
+  /** Ask for a track (0 = fade to silence). The same track keeps playing from where it is. */
+  play(no: number) {
+    if (no === this.want) return
+    this.want = no
+    const c = this.ensure(); if (!c) return
+    for (const v of this.voices) this.fadeOut(v)
+    if (no) this.voice(no, 0)
+  }
+  /** Fade everything out over `s` seconds (the ending's blackout). */
+  stop(s = FADE) { this.want = 0; for (const v of this.voices) this.fadeOut(v, s) }
+
+  private voice(no: number, at: number) {
+    const c = this.ctx!, el = new Audio(url(no))
+    el.crossOrigin = 'anonymous'; el.preload = 'auto'; el.currentTime = at
+    const src = c.createMediaElementSource(el), g = c.createGain()
+    g.gain.value = 0; src.connect(g); g.connect(this.master!)
+    const v: Voice = { no, el, g, src, looped: false }
+    this.voices.push(v)
+    el.addEventListener('playing', () => { g.gain.setTargetAtTime(1, c.currentTime, FADE / 3); this.onStart(no) }, { once: true })
+    void el.play().catch(() => { /* waits for a user gesture; watch() retries */ })
+    return v
+  }
+  private fadeOut(v: Voice, s = FADE) {
+    const c = this.ctx!
+    v.g.gain.cancelScheduledValues(c.currentTime); v.g.gain.setTargetAtTime(0, c.currentTime, s / 3)
+    window.setTimeout(() => { v.el.pause(); v.src.disconnect(); v.g.disconnect(); this.voices = this.voices.filter(x => x !== v) }, s * 1000 + 200)
+    v.looped = true
+  }
+  private watch() {
+    const c = this.ctx; if (!c) return
+    if (c.state === 'suspended') return
+    for (const v of [...this.voices]) {
+      if (v.no !== this.want || v.looped) continue
+      if (v.el.paused && !v.el.ended && v.el.currentTime < .1) { void v.el.play().catch(() => {}); continue }
+      const meta = OST.find(t => t.no === v.no), d = v.el.duration
+      if (!meta?.loop || !Number.isFinite(d)) continue
+      // seamless loop: a second copy enters from the top while this one fades over its last seconds
+      if (d - v.el.currentTime < LOOP_FADE) { this.voice(v.no, 0); this.fadeOut(v, LOOP_FADE) }
+    }
+  }
+}

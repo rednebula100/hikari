@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0. music, a composed problem book, the club, the ending (2026-11-29)
+- **Original soundtrack** (14 tracks, Red Nebula): streamed per scene with crossfades and seamless loops, separate
+  music and effects volume, crisis music, records unlocked by play and kept forever.
+- **Problem book recomposed** (`tools/gen-book.ts`): every problem sound (one solution, nothing shorter), economical
+  (no piece that can be removed), with tries, built on one idea of 衝; seals follow the idea; every problem is named.
+  Difficulty colours on the numbers; finishing a tier sends you back to the book.
+- **Ranked stage「심야의 재즈 클럽」**, the **ending** after the hundredth problem (replay from the credits).
+- Staging: pieces rain onto the board, resting captured pieces crumble to dust, open-air worlds drop pieces off the
+  edge, spectator view (V), lamp mood (click the lamp or L) with rare flicker, ink-in-water ★10 tab, loading icons
+  and chess quotes, typewriter notebook lines.
+- UI: 꾸미기 split into two layers with the detail editor folded, custom tooltips, speaker icon, polite plain
+  Korean everywhere, no middle dots or em dashes on screen, one ranked time control (5+3), sign-in race fixed.
+
 ## 0.9.0 — ranked play (2026-11-28)
 - **랭킹전** in the 온라인 panel: pick 3+2 · 5+3 · 10+5, find a match, play 衝 against a person, see your new rating.
   Researched from lichess (Glicko-2, 1500/350 start, "?" while RD > 110, lag compensation, abort on no first move,

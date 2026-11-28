@@ -24,9 +24,12 @@ export interface Puzzle {
   newton?: boolean    // the classical prediction gets this one wrong (★4)
   chain?: number      // contacts in the stored solution
   seals: Seal[]
-  /** ★1 piece-art: a picture's name and a playful goal line */
-  title?: string
-  text?: string
+  /** The problem's name (hints at the idea, never the answer) */
+  name?: string
+  /** The idea it is built on (generator theme) */
+  theme?: string
+  /** Plausible first moves that fail (tries) */
+  tries?: number
 }
 
 /** Seals in force at each tier (cumulative where they can combine). */
@@ -112,8 +115,8 @@ export function findMove(ms: Move[], u: string): Move | undefined {
 /** Black has just been mated (or lost its king). */
 export function mated(p: Pos): boolean {
   if (kingSq(p, 'b') < 0) return true
-  if (p.turn !== 'b' || !kingThreatened(p, 'b', 'clash')) return false
-  return legal(p, 'clash').length === 0
+  // 衝: a side with no legal move loses, in check (mate) or not (궁지, the cornered king)
+  return p.turn === 'b' && legal(p, 'clash').length === 0
 }
 export function mateIn1(p: Pos): Move[] {
   return legal(p, 'clash').filter(m => mated(make(p, m, 'clash').pos))

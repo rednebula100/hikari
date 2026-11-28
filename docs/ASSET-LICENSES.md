@@ -21,3 +21,6 @@ All sounds are synthesized at runtime. No GPL code is used.
 | Poly Haven "Ship Pinnace" (`public/assets/pinnace.glb`, Draco + WebP build) | sea world ship | CC0 |
 | @colyseus/sdk (client, lazy), @colyseus/core + @colyseus/ws-transport (server) | online groundwork | MIT |
 | firebase (web SDK, lazy), firebase-admin (server) | accounts and database | Apache-2.0 |
+| Original soundtrack, 14 tracks (`public/music/`) | music | © Red Nebula, the author's own work |
+| Lucide icons `volume-2`, `volume-x` (paths inlined) | sound button | ISC |
+| ffmpeg-static (dev tool only, not shipped) | encodes the OST masters | GPL/LGPL binary, build-time only |
