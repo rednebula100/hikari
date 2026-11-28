@@ -217,7 +217,7 @@ stage.onFlick = () => {
   clearTimeout(flickTimer);
   flickTimer = window.setTimeout(function check() {
     if (screen !== 'title' || !stage.flickMode) return;
-    if (stage.boardEmpty()) { toast('판을 다시 세운다'); stage.sync(fromFen(DEMO)); }
+    if (stage.boardEmpty()) { toast('판을 다시 세웁니다'); stage.sync(fromFen(DEMO)); }
     else flickTimer = window.setTimeout(check, 2500);
   }, 4000);
 };
@@ -262,7 +262,7 @@ function showTitleMenu(instant: boolean) {
     + row('t-set', '07', '설정', '')
     + '</div></div>'
     + '<div class="foot l"><span class="lbl">Red Nebula / v0.9</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
-  $('t-start').onclick = () => { sound.unlock(); if (tutorialDone()) matchSetup(); else { toast('처음이군요. 실험 노트부터 펼칩니다'); controls(); } };
+  $('t-start').onclick = () => { sound.unlock(); if (tutorialDone()) matchSetup(); else { toast('처음이시군요. 실험 노트부터 시작합니다'); controls(); } };
   $('t-book').onclick = () => { sound.unlock(); openBook(); };
   $('t-codex').onclick = () => { sound.unlock(); openCodex(); };
   $('t-tut').onclick = () => { sound.unlock(); controls(); };
@@ -355,7 +355,7 @@ function spin(target: HTMLElement, gradHost: HTMLElement) {
     $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on');
     gradHost.classList.toggle('grad', gradOn); $('logo').classList.toggle('grad', gradOn); document.getElementById('t-mark')?.classList.toggle('grad', gradOn);
     sound.stamp();
-    toast(gradOn ? '十回轉. 衝이 달아올랐다' : '다시 열 바퀴. 식었다');
+    toast(gradOn ? '열 바퀴를 돌았습니다' : '다시 열 바퀴, 원래대로 돌아왔습니다');
   }
 }
 $('logo').onclick = () => spin($('logo-spin'), $('logo'));
@@ -372,7 +372,7 @@ function resetBoard(fen: string) {
 function matchSetup() {
   $('screen').className = 'dim';
   $('screen').innerHTML = '<div class="panel dlg"><div class="ph"><span class="lbl">대국</span></div><div class="pb">'
-    + '<h2>대국 조건</h2><p class="sub">흑은 AI. 백은 당신.</p>'
+    + '<h2>대국 조건</h2><p class="sub">백을 잡고 AI와 둡니다.</p>'
     + '<div class="set" style="width:auto;margin-top:12px"><div class="line"><span class="lbl">규칙</span>' + segVariant() + '</div><div class="line"><span class="lbl">상대</span>' + segLevel() + '</div></div>'
     + '<div class="idx">' + row('g-go', '▶', '시작', 'ENTER', 'main') + row('g-back', '←', '돌아가기', 'ESC') + '</div></div></div>';
   openPanel($('screen').firstElementChild!); wireRows($('screen'));
@@ -409,7 +409,7 @@ function newGame() {
   // the pieces rain onto the empty board in a random order; play starts when the last one lands
   busy = true; const token = ++dropToken;
   void stage.dropIn(500, arrived).then(() => { if (token === dropToken && screen === 'play') busy = false; });
-  setStatus(variant === 'light' ? '멀리 있는 것은 과거다' : '백의 차례', false, variant === 'light' ? '光 / 백' : variant === 'clash' ? '衝 / ' + LEVEL_NAME[level] : '클래식');
+  setStatus(variant === 'light' ? '멀리 있는 것일수록 과거의 모습입니다' : '백의 차례', false, variant === 'light' ? '光 / 백' : variant === 'clash' ? '衝 / ' + LEVEL_NAME[level] : '클래식');
 }
 
 function targetsOf(from: number): Move[] {
@@ -464,7 +464,7 @@ function drawSelection() {
     }
     if (m.via !== undefined) c.circle(at, radius + .1, { dur: 90, alpha: .4, color: '#9fd8ff', dash: .08 });
   }
-  if (!store.get('v1:legend') && screen !== 'title') { store.set('v1:legend', '1'); toast('점 = 도착 속도 / 고리 = 충격 운동량 / 붉은 고리 = 적이 떨어진다 / 눈금 = 떨어지는 수', 5200); }
+  if (!store.get('v1:legend') && screen !== 'title') { store.set('v1:legend', '1'); toast('점은 도착 속도, 고리는 충격량입니다. 붉은 고리는 상대 기물이 떨어진다는 뜻이고, 눈금은 떨어지는 기물 수입니다', 5600); }
 }
 /** Hover grows the hovered target's dot into a ring — only that ring moves; nothing else is redrawn. */
 let hoverRing = -1;
@@ -520,7 +520,7 @@ async function onSquare(sq: number, button: number) {
   if (!pending || pending.to !== sq || pending.from !== selected) {
     pending = ms.find(m => !m.promo || m.promo === 'q') ?? ms[0];
     sound.chalk(120); preview(pending);
-    if (screen === 'lesson' && !hintedConfirm) { hintedConfirm = true; toast('한 번 더 누르면 둔다'); }
+    if (screen === 'lesson' && !hintedConfirm) { hintedConfirm = true; toast('한 번 더 누르면 둡니다'); }
     return;
   }
   pending = null;
@@ -602,7 +602,7 @@ function togglePyramid(force?: boolean) {
   if (can) stage.setPyramid(pyramid, kingSq(pos, 'w'), lightDepth); else stage.setPyramid(false, 0, new Map());
   if (pyramid) {
     sound.unfold(); stage.chalk.clearNow(); selected = -1; register('pyramid', '光');
-    if (!pyramidTaught) { pyramidTaught = true; toast('위가 지금. 멀리 있는 칸일수록 깊은 과거. 빛이 거기서 오는 데 걸린 시간', 4200); }
+    if (!pyramidTaught) { pyramidTaught = true; toast('맨 위가 현재입니다. 멀리 있는 칸일수록 더 오래된 과거, 빛이 그곳에서 오는 데 걸린 시간만큼입니다', 4600); }
   }
 }
 async function lightStep(intent: Move, side: Side) {
@@ -615,8 +615,8 @@ async function lightStep(intent: Move, side: Side) {
     await stage.play(before, r.out, r.pos); record(before, r.out); witness(before, r.out, side);
     if (side === 'w' && r.out.removed.some(x => x.side === 'b' && (lightDepth.get(x.id) ?? 0) > 0)) register('unseen', '光');
   } else if (side === 'w') {
-    if (res.kind === 'miss') { sound.miss(); toast('빗나감. 거기엔 이미 아무도 없었다'); register('miss', '光'); }
-    else if (res.kind === 'blocked') { sound.miss(); toast('막힘. 보이지 않던 기물이 앞을 막고 있다'); register('blocked', '光'); }
+    if (res.kind === 'miss') { sound.miss(); toast('빗나갔습니다. 그 칸은 이미 비어 있었습니다'); register('miss', '光'); }
+    else if (res.kind === 'blocked') { sound.miss(); toast('막혔습니다. 보이지 않던 기물이 길을 막고 있었습니다'); register('blocked', '光'); }
   }
   truth = r.pos;
   refreshLight();
@@ -625,14 +625,14 @@ async function lightTurn(m: Move) {
   togglePyramid(false);
   await lightStep(m, 'w');
   if (await lightOver()) return;
-  setStatus('흑이 움직인다. 보이지 않는다', false, '光 / 흑');
+  setStatus('흑이 두는 중입니다. 아직 보이지 않습니다', false, '光 / 흑');
   await wait(420);
   const bel = belief(truth, sightings(hist, outs, 'b'), 'b');
   const am = await think(bel, 'clash', level, []);
   if (am) await lightStep(am, 'b');
   if (await lightOver()) return;
   busy = false;
-  setStatus('멀리 있는 것은 과거다', false, '光 / 백');
+  setStatus('멀리 있는 것일수록 과거의 모습입니다', false, '光 / 백');
 }
 function resultPanel(win: boolean, draw: boolean, sub: string) {
   win ? sound.win() : draw ? sound.tick() : sound.lose();
@@ -651,19 +651,19 @@ async function lightOver(): Promise<boolean> {
   await wait(900);
   const win = !bk, draw = wk && bk;
   if (win) register('lightwin', '光'); else if (!draw) register('pastloss', '光');
-  resultPanel(win, draw, '光 / ' + (draw ? '200수' : win ? '흑 킹이 떨어졌다' : '백 킹이 떨어졌다. 보지 못한 곳에서'));
+  resultPanel(win, draw, '光 / ' + (draw ? '200수' : win ? '흑 킹이 떨어졌습니다' : '백 킹이 떨어졌습니다. 보이지 않던 곳에서 온 충돌이었습니다'));
   return true;
 }
 
 async function aiTurn() {
-  setStatus('흑이 계산 중…', false, '衝 / ' + LEVEL_NAME[level]);
+  setStatus('흑이 생각하는 중입니다', false, '衝 / ' + LEVEL_NAME[level]);
   await wait(380);
   const m = await think(pos, mode, level, history);
   if (!m) { busy = false; return; }
   await play(m);
   if (await finished()) return;
   busy = false;
-  if (inCheck(pos, mode)) { sound.check(); setStatus('체크. 킹이 떨어질 위기', true, '경고'); cracks(); }
+  if (inCheck(pos, mode)) { sound.check(); setStatus('체크입니다. 킹이 떨어질 수 있습니다', true, '경고'); cracks(); }
   else setStatus('백의 차례', false, mode === 'clash' ? '衝 / ' + LEVEL_NAME[level] : '클래식');
 }
 /** Red chalk cracks between the threatened king and its nearest cliff edge. */
@@ -691,7 +691,7 @@ async function finished(): Promise<boolean> {
   if (st.reason === 'checkmate' && mode === 'clash') await finale();
   else await wait(600);
   const win = st.result === '1-0', draw = st.result === '1/2-1/2';
-  const why = { checkmate: '체크메이트', stalemate: mode === 'clash' ? '궁지. 어디로 가도 떨어진다' : '스테일메이트', fifty: '50수 규칙', repetition: '3회 반복', material: '기물 부족', collapse: '킹이 무너진 판과 함께 떨어졌다' }[st.reason];
+  const why = { checkmate: '체크메이트', stalemate: mode === 'clash' ? '궁지 (둘 곳이 모두 낭떠러지)' : '스테일메이트', fifty: '50수 규칙', repetition: '3회 반복', material: '기물 부족', collapse: '붕괴 (킹이 무너진 고리와 함께 떨어짐)' }[st.reason];
   resultPanel(win, draw, why);
   return true;
 }
@@ -768,7 +768,7 @@ function note() {
     const right = e.predict ? guess === e.predict.answer : true;
     n.innerHTML = head + '<h3>' + e.title + '</h3>' + (e.predict ? '<p class="verdict' + (right ? '' : ' miss') + '">' + (right ? '예측 적중.' : '예측과 달랐다. 정답: ' + e.predict.options[e.predict.answer]) + '</p>' : '')
       + '<p><b>설명</b> <span class="tw">' + e.explain + '</span></p><div class="acts"><button class="btn main" id="n-next">' + (exp === EXPERIMENTS.length - 1 ? '노트 덮고 실전으로' : '다음 실험') + ' <span class="k">ENTER</span></button><button class="btn" id="n-again">다시</button>' + skip + '</div></div>';
-    $('n-next').onclick = () => { if (exp < EXPERIMENTS.length - 1) experiment(exp + 1); else { store.set('tutorial', '1'); $('note').hidden = true; newGame(); toast('실전. 흑은 ' + LEVEL_NAME[level] + ' AI'); } };
+    $('n-next').onclick = () => { if (exp < EXPERIMENTS.length - 1) experiment(exp + 1); else { store.set('tutorial', '1'); $('note').hidden = true; newGame(); toast('이제 실전입니다. 흑은 ' + LEVEL_NAME[level] + ' AI입니다'); } };
     $('n-again').onclick = () => experiment(exp);
   }
   // notebook lines are written out like dialogue (click the line to show it all)
@@ -785,7 +785,7 @@ function hint() {
 function explain() {
   expPhase = 'explain'; busy = false;
   const e = EXPERIMENTS[exp];
-  if (e.id === 'cliff') toast('킹이 낭떠러지를 벗어났다');
+  if (e.id === 'cliff') toast('킹이 가장자리에서 벗어났습니다');
   note();
 }
 
@@ -814,7 +814,7 @@ const declaring = () => !!puz && puz.seals.includes('宣') && !busy;
 let seenSeals: string[] = (() => { try { return JSON.parse(store.get('v1:seals') || '[]'); } catch { return []; } })();
 
 async function openPuzzle(p: Puzzle) {
-  if (isTorn(p.id)) { toast('찢어진 문제지. 내일 다시 열린다'); return; }
+  if (isTorn(p.id)) { toast('찢어진 문제지입니다. 내일 다시 열립니다'); return; }
   puz = p; screen = 'puzzle'; variant = variantBeforeLesson ?? variant; variantBeforeLesson = undefined; mode = 'clash';
   clearScreen(); $('note').hidden = true; $('hud').hidden = false; hudFor('puzzle');
   pyramid = false; $('btn-pyr').hidden = true; stage.setPyramid(false, 0, new Map());
@@ -873,7 +873,7 @@ async function runDeclared() {
   busy = true; $('tape').hidden = true; stage.chalk.erase(220);
   for (let i = 0; i < pz.declared.length; i++) {
     const m = findMove(targetMoves(pos), pz.declared[i]);
-    if (!m) { toast(['첫', '두', '세'][i] + ' 번째 수를 실행할 수 없다. ' + pz.declared[i].slice(0, 2) + '에 움직일 수 있는 백 기물이 없거나 길이 막혔다', 3200); return failPuzzle(); }
+    if (!m) { toast(['첫', '두', '세'][i] + ' 번째 수를 둘 수 없습니다. ' + pz.declared[i].slice(0, 2) + '에 움직일 수 있는 백 기물이 없거나 길이 막혔다', 3200); return failPuzzle(); }
     const done = await stepPuzzle(m);
     if (done) return;
   }
@@ -894,7 +894,7 @@ async function stepPuzzle(m: Move): Promise<boolean> {
   if (p.goal.type === 'mate') {
     if (mated(pos)) { if (kingSq(pos, 'b') >= 0) register('cliffmate', '문제'); await solvedPuzzle(); return true; }
     if (pz.moves.length >= p.depth) { await failPuzzle(); return true; }
-    setStatus('흑이 막는다…', false, 'No. ' + pad(p.id)); await wait(300);
+    setStatus('흑이 막는 중입니다', false, 'No. ' + pad(p.id)); await wait(300);
     const b = defend(pos);
     if (!b) { await failPuzzle(); return true; }
     const b0 = pos, rb = make(b0, b, 'clash');
@@ -917,7 +917,7 @@ async function failPuzzle() {
     return;
   }
   saveBook(book); renderCard();
-  setStatus('실패. 다시', true, 'No. ' + pad(p.id));
+  setStatus('실패했습니다. 다시 해 보세요', true, 'No. ' + pad(p.id));
   await wait(1100);
   if (puz === p && screen === 'puzzle') { resetPuzzle(); busy = false; }
 }
@@ -991,7 +991,7 @@ function renderBook(anim = false) {
     + '<div class="tiers">' + tiers + '</div><div class="grid">'
     + (open ? '<div style="display:flex;justify-content:space-between;align-items:end;gap:20px"><div><h2>' + TIERS[bookTier - 1].star + '</h2><div style="margin-top:6px">' + stars(bookTier) + '</div></div>'
       + '<div class="sealkey">' + (introSeals.length ? introSeals.map(s => '<span class="seal">' + s + '</span><span>' + SEAL_TEXT[s] + '</span>').join('') : '<span></span><span>조준 판서가 결과를 전부 보여 준다</span>') + '</div></div>'
-      : '<div><h2>잠긴 단계</h2><p class="sub">앞 단계에서 7문제를 풀면 이 별이 모습을 드러낸다.</p></div>')
+      : '<div><h2>잠긴 단계</h2><p class="sub">앞 단계에서 7문제를 풀면 열립니다.</p></div>')
     + '<div class="cells">' + cells + '</div>'
     + (!open ? '' : '<div class="detail"><div><span class="lbl">No. ' + pad(sp.id) + (sp.title ? ' / ' + sp.title : '') + '</span><div class="goal" style="margin-top:6px">' + goalText(sp) + '</div><div class="seals">' + seals + '</div>'
     + '<div class="facts"><div><span class="lbl">' + (sp.goal.type === 'mate' ? '첫 수 후보' : '가능한 수순') + '</span><b style="color:' + heatColor(heat(sp)) + '">' + sp.total.toLocaleString() + '</b></div><div><span class="lbl">' + (sp.goal.type === 'mate' ? '강제 메이트' : '해답') + '</span><b style="color:' + heatColor(heat(sp)) + '">' + (r?.solved ? sp.solutions : '?') + '</b></div><div><span class="lbl">시도</span><b>' + (r?.tries ?? 0) + '</b></div><div><span class="lbl">난도</span><b>' + sp.score.toFixed(1) + '</b></div></div></div>'
@@ -1123,7 +1123,7 @@ function openLook() {
   const save = () => {
     const name = ($('lk-name') as HTMLInputElement).value.trim() || '프리셋 ' + (presets().length + 1);
     const l = presets().filter(p => p.name !== name); l.push({ name, look: JSON.parse(JSON.stringify(look)) }); savePresets(l.slice(-12));
-    toast('「' + name + '」 저장됨'); sound.stamp(); rerender();
+    toast('「' + name + '」을 저장했습니다'); sound.stamp(); rerender();
   };
   $('lk-save').onclick = save;
   ($('lk-name') as HTMLInputElement).onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') save(); };
@@ -1192,7 +1192,7 @@ function openOnline() {
       ? '<span class="lbl">계정</span><div class="who"><b>' + esc(p.name) + '</b><small>' + (p.guest ? '손님 계정 / 이 기기에만 남음 / 순위표 제외' : 'Google 계정') + ' / 레이팅 ' + p.rating + (p.provisional ? '?' : '') + ' / ' + p.games + '판</small></div>'
         + '<div class="acts2"><input id="a-name" maxlength="16" placeholder="이름 바꾸기"><button class="btn sm" id="a-ren">바꾸기</button>' + (p.guest ? '<button class="btn sm" id="a-google">Google로 저장</button>' : '') + '<button class="btn sm" id="a-out">로그아웃</button></div>'
       : '<span class="lbl">계정</span><small>랭킹전 기록은 계정에 남습니다.</small><div class="acts2"><button class="btn sm" id="a-google">Google로 로그인</button><button class="btn sm" id="a-guest">손님으로 시작</button></div>';
-    const fail = (e: unknown) => toast('로그인 실패. ' + ((e as { code?: string }).code ?? String(e)));
+    const fail = (e: unknown) => toast('로그인하지 못했습니다. ' + ((e as { code?: string }).code ?? String(e)));
     const rejoin = async () => { await netDisconnect(); void netConnect(); };
     document.getElementById('a-google')?.addEventListener('click', () => { sound.tick(); signInGoogle().then(rejoin, fail); });
     document.getElementById('a-guest')?.addEventListener('click', () => { sound.tick(); signInGuest().then(rejoin, fail); });
@@ -1232,15 +1232,15 @@ let clock: { snap: ClockSnap; at: number; grace: number } | null = null;
 let netChain: Promise<void> = Promise.resolve();
 let plies = 0, drawOffer: Side | null = null, awayUntil = 0, clockTimer = 0;
 const REASON_KO: Record<string, string> = {
-  checkmate: '체크메이트', stalemate: '궁지. 어디로 가도 떨어진다', collapse: '킹이 무너진 판과 함께 떨어졌다', fifty: '50수 규칙', repetition: '3회 반복',
-  resign: '기권', time: '시간 초과', agreement: '합의 무승부', abandon: '상대가 돌아오지 않음(이탈)', left: '대국을 떠남', material: '기물 부족',
+  checkmate: '체크메이트', stalemate: '궁지 (둘 곳이 모두 낭떠러지)', collapse: '붕괴 (킹이 무너진 고리와 함께 떨어짐)', fifty: '50수 규칙', repetition: '3회 반복',
+  resign: '기권', time: '시간 초과', agreement: '합의 무승부', abandon: '상대가 돌아오지 않음', left: '대국을 떠남', material: '기물 부족',
   abort: '중단', firstmove: '첫 수를 두지 않아 중단', noshow: '상대가 들어오지 않아 중단',
 };
 type Seat = { color: Side; tc: string; opponent: { name: string; rating: number; provisional: boolean }; open(ev: MatchEvents): Promise<Match | null> };
 onMatched(m => void startOnline(m));
 async function startOnline(m: Seat) {
   onlineClose?.(); onlineClose = null;
-  sound.stamp(); toast('상대를 찾았다. ' + m.opponent.name + ' (' + m.opponent.rating + (m.opponent.provisional ? '?' : '') + ')');
+  sound.stamp(); toast('상대를 찾았습니다. ' + m.opponent.name + ' (' + m.opponent.rating + (m.opponent.provisional ? '?' : '') + ')');
   plies = 0; drawOffer = null; awayUntil = 0; clock = null; netChain = Promise.resolve();
   variant = 'clash'; mode = 'clash'; screen = 'play'; puz = null;
   resetBoard(START); me = m.color;
@@ -1252,26 +1252,26 @@ async function startOnline(m: Seat) {
   // the clock is live: never put a loading screen in front of the board. only worlds that are already loaded
   const ready = (['lab', 'sea', 'clouds'] as WorldId[]).filter(id => !stage.needsPrepare(id));
   const dropping = stage.dropIn(350, goWorld(ready[Math.floor(Math.random() * ready.length)] ?? 'lab', false));
-  setStatus('상대 연결 중…', false, '衝 랭킹 / ' + m.tc);
+  setStatus('상대를 기다리는 중입니다', false, '衝 랭킹 / ' + m.tc);
   try {
     match = await m.open({
       sync: s => { netChain = netChain.then(() => applySync(s)); },
       start: s => { void dropping.then(() => { setStatus(me === 'w' ? Math.round(s.firstMoveMs / 1000) + '초 안에 첫 수를 두세요' : '상대의 첫 수를 기다립니다', false, '衝 랭킹'); if (me === 'w' && pos.turn === 'w' && plies === 0) busy = false; renderOnlineBar(); }); },
       moved: mv => { netChain = netChain.then(() => onMoved(mv)); },
-      reject: r => { toast('서버가 수를 거절했다 (' + r.reason + '). 판을 맞춘다'); netChain = netChain.then(() => applySync(r.sync, true)); },
-      draw: d => { drawOffer = d.offer; if (d.offer && d.offer !== me) { sound.check(); toast('상대가 무승부를 제안했다', 3000); } if (d.declined && d.declined !== me) toast('상대가 무승부를 거절했다'); renderOnlineBar(); },
-      away: a => { awayUntil = a.until; toast('상대의 연결이 끊어졌다. ' + a.seconds + '초 기다린다', 3000); },
-      back: () => { awayUntil = 0; toast('상대가 돌아왔다'); },
+      reject: r => { toast('서버가 수를 받아들이지 않았습니다 (' + r.reason + '). 판을 다시 맞춥니다'); netChain = netChain.then(() => applySync(r.sync, true)); },
+      draw: d => { drawOffer = d.offer; if (d.offer && d.offer !== me) { sound.check(); toast('상대가 무승부를 제안했습니다', 3000); } if (d.declined && d.declined !== me) toast('상대가 무승부를 거절했습니다'); renderOnlineBar(); },
+      away: a => { awayUntil = a.until; toast('상대의 연결이 끊어졌습니다. ' + a.seconds + '초 동안 기다립니다', 3000); },
+      back: () => { awayUntil = 0; toast('상대가 돌아왔습니다'); },
       end: e => { netChain = netChain.then(() => onlineEnd(e)); },
-      lost: () => { if (match) toast('서버와 연결이 끊어졌다'); },
+      lost: () => { if (match) toast('서버와 연결이 끊어졌습니다'); },
     });
     if (!match) throw new Error('자리가 없어졌다');
-  } catch (e) { toast('대국에 들어가지 못했다. ' + (e instanceof Error ? e.message : e)); title(true); }
+  } catch (e) { toast('대국에 들어가지 못했습니다. ' + (e instanceof Error ? e.message : e)); title(true); }
 }
 /** After a refresh: if this tab was in a ranked game a moment ago, sit back down. */
 function tryResume() {
   const r = resumable(); if (!r) return;
-  toast('진행 중이던 랭킹전으로 돌아간다');
+  toast('진행 중이던 랭킹전으로 돌아갑니다');
   void startOnline({ color: r.color, tc: r.tc, opponent: r.opponent, open: ev => resume(ev) });
 }
 function nameplate(side: Side) {
@@ -1345,14 +1345,14 @@ async function onMoved(mv: Moved) {
   clock = { snap: mv.clock, at: mv.server, grace: mv.grace }; drawOffer = mv.drawOffer;
   if (mv.ply <= plies) { renderOnlineBar(); return; } // our own move, already played locally
   const m = legal(pos, 'clash').find(x => x.from === mv.move.from && x.to === mv.move.to && (x.promo ?? undefined) === (mv.move.promo ?? undefined) && (x.via ?? undefined) === (mv.move.via ?? undefined));
-  if (!m) { toast('판이 어긋났다. 다시 맞춘다'); return; }
+  if (!m) { toast('판이 어긋나 다시 맞춥니다'); return; }
   plies = mv.ply;
   await play(m);
   renderOnlineBar();
   if (status(pos, 'clash', history).over) return; // the server will announce the end
   busy = false; sound.tick();
-  if (inCheck(pos, 'clash')) { sound.check(); setStatus('체크. 킹이 떨어질 위기', true, '경고'); cracks(); }
-  else setStatus('당신의 차례', false, '衝 랭킹 / ' + onlineInfo?.tc);
+  if (inCheck(pos, 'clash')) { sound.check(); setStatus('체크입니다. 킹이 떨어질 수 있습니다', true, '경고'); cracks(); }
+  else setStatus('내 차례입니다', false, '衝 랭킹 / ' + onlineInfo?.tc);
 }
 async function onlineCommit(m: Move) {
   if (!match) return;
@@ -1361,7 +1361,7 @@ async function onlineCommit(m: Move) {
   netChain = netChain.then(async () => {
     await play(m);
     renderOnlineBar();
-    if (!status(pos, 'clash', history).over) setStatus('상대의 차례', false, '衝 랭킹 / ' + onlineInfo?.tc);
+    if (!status(pos, 'clash', history).over) setStatus('상대의 차례입니다', false, '衝 랭킹 / ' + onlineInfo?.tc);
   });
   await netChain;
 }
@@ -1412,7 +1412,7 @@ function openSettings(back: () => void, anim = true) {
   document.querySelectorAll<HTMLButtonElement>('[data-s]').forEach(b => b.onclick = () => {
     const k = b.dataset.s!, v = b.dataset.v!;
     sound.tick();
-    if (k === 'quality') { const was = settings.quality; settings.quality = v as Quality; stage.setQuality(settings.quality); if ((was === 'ultra') !== (v === 'ultra')) toast('최고 화질 체스 세트는 새로고침 후 바뀐다', 3000); }
+    if (k === 'quality') { const was = settings.quality; settings.quality = v as Quality; stage.setQuality(settings.quality); if ((was === 'ultra') !== (v === 'ultra')) toast('최고 화질 체스 세트는 새로고침하면 적용됩니다', 3000); }
     if (k === 'fps') { settings.fps = v === '1'; stage.showPerf(settings.fps); }
     if (k === 'muted') { settings.muted = v === '1'; sound.setMuted(settings.muted); }
     if (k === 'aim') { aimOn = settings.aim = v === '1'; $('btn-aim').classList.toggle('on', aimOn); }
@@ -1424,7 +1424,7 @@ function openSettings(back: () => void, anim = true) {
   $('s-wipe').onclick = () => {
     if (!confirm('문제집 / 도감 / 튜토리얼 기록을 모두 지울까요? 되돌릴 수 없습니다.')) return;
     for (const k of ['v1:book', 'v1:codex', 'v1:seals', 'tutorial']) store.del(k);
-    book = {}; codex = {}; seenSeals = []; buildLogo(); toast('기록을 지웠다');
+    book = {}; codex = {}; seenSeals = []; buildLogo(); toast('기록을 지웠습니다');
   };
   $('s-back').onclick = back;
   settingsBack = back;
@@ -1479,7 +1479,7 @@ $('btn-aim').onclick = () => { aimOn = !aimOn; settings.aim = aimOn; saveSetting
 $('btn-aim').classList.toggle('on', aimOn);
 $('btn-view').onclick = () => toggleView();
 document.addEventListener('keydown', e => {
-  if (e.key === 'Alt' && screen === 'title' && !$('screen').classList.contains('dim')) { e.preventDefault(); stage.camLocked = !stage.camLocked; if (stage.camLocked) stage.resetCamera(); toast(stage.camLocked ? '시점 고정' : '자유 시점. 드래그로 돌려 보세요'); return; }
+  if (e.key === 'Alt' && screen === 'title' && !$('screen').classList.contains('dim')) { e.preventDefault(); stage.camLocked = !stage.camLocked; if (stage.camLocked) stage.resetCamera(); toast(stage.camLocked ? '시점을 고정했습니다' : '자유 시점입니다. 드래그해서 돌려 보세요'); return; }
   if (document.getElementById('intro')) return;
   const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea');
   if (typing && e.key !== 'Escape') return;
