@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0. the way to the stage, the record shelf (2026-11-29)
+- **Online renewed** as 「무대로 가는 길」: the jazz club seen from the tables instead of one window. Your card (big
+  rating, rank name, last five results), one button 「무대에 오르기」, a folded leaderboard that shows your place;
+  while searching the button shrinks to a bar, the camera strolls and the set is laid out piece by piece. A face-off
+  when the opponent is found; the result screen runs a rating bar and marks a new rank. Ping, server version, player
+  counts and the time-control choice are gone (5+3 for everyone).
+- **Ranks**: 무대 뒤 (<1200), 첫 무대, 단골 연주자, 세션 리더, 헤드라이너 (1800+).
+- **Record shelf and turntable** (`src/render/turntable.ts`, `src/ui/records.ts`): a record player built in code
+  (walnut plinth, brass platter, S-shaped tonearm, cue lever, 33/45 knob, acrylic lid), anisotropic vinyl grooves,
+  a label and a sleeve drawn for each of the 14 records. The arm follows the real play position; drag it anywhere
+  on the record to play from there; the side runs out and the arm returns by itself. Needle, lid and motor sounds and
+  an optional surface crackle, all synthesized. Locked records are plain black sleeves with a hint. Open it from the
+  title menu or by clicking the record player on the lab table.
+
 ## 1.0.0. music, a composed problem book, the club, the ending (2026-11-29)
 - **Original soundtrack** (14 tracks, Red Nebula): streamed per scene with crossfades and seamless loops, separate
   music and effects volume, crisis music, records unlocked by play and kept forever.

@@ -14,11 +14,13 @@ import { WORLDS, TIER_WORLD, type WorldId } from '../render/worlds';
 import { DEFAULT_LOOK, NAMES, PART_NAMES, FACTORY, type Look, type Part, type MatSpec } from '../render/looks';
 import { colorPicker } from './picker';
 import { Music } from './music';
-import { OST, trackFor } from '../content/ost';
+import { OST, trackFor, fmtDur, COMPOSER, type Track } from '../content/ost';
+import { TurntableView } from '../render/turntable';
+import { sleeveArt, labelArt } from './records';
 import { quote, typewrite, iconSvg } from './words';
 import { Ink } from './ink';
 let ink: Ink | null = null;
-import { accountsConfigured, onAccount, signInGoogle, signInGuest, signOut as accountSignOut, rename as accountRename, leaderboard, refreshProfile, type Profile } from '../online/account';
+import { accountsConfigured, onAccount, account, signInGoogle, signInGuest, signOut as accountSignOut, rename as accountRename, leaderboard, refreshProfile, type Profile } from '../online/account';
 import { configured as netConfigured, connect as netConnect, disconnect as netDisconnect, onNet, netState, onQueue, queueState, queue, unqueue, serverNow, onMatched, resumable, resume, type MatchEvents, type NetState, type QueueState, type Match, type MatchSync, type Moved, type MatchEnd, type ClockSnap } from '../online/net';
 import { intro } from './intro';
 import { ENTRIES, GROUPS, RARITY, byId, detect, newTally, type GameTally } from '../content/codex';
@@ -99,6 +101,7 @@ function unlockTrack(no: number) {
 }
 let resultTrack = 0, crisis = false, ending = false;
 function desiredTrack(): number {
+  if (screen === 'shelf') return -1; // the turntable decides
   if (ending) return 14;
   if (resultTrack) return resultTrack;
   if (stage.world === 'lab' && stage.moody) return 8;
@@ -109,7 +112,8 @@ function desiredTrack(): number {
 }
 setInterval(() => {
   const no = desiredTrack();
-  if (screen !== 'boot' && no) { music.play(no); if (no !== 1 && OST.find(t => t.no === no)?.unlock === 'world') unlockTrack(no); }
+  stage.deckClickable = screen === 'title' && !$('screen').className && !!document.querySelector('.title2');
+  if (screen !== 'boot' && no > 0) { music.play(no); if (no !== 1 && OST.find(t => t.no === no)?.unlock === 'world') unlockTrack(no); }
   // crisis: the clock is short, the ring under your king is about to fall, or your king is in check with almost nothing left
   if (!crisis && (screen === 'play') && !busy) {
     const mine = pos.board.filter(x => x?.side === me).length;
@@ -120,7 +124,7 @@ setInterval(() => {
 }, 400);
 const stage = new Stage($('stage'), sound);
 stage.quality = settings.quality;
-type Screen = 'boot' | 'title' | 'play' | 'lesson' | 'puzzle' | 'over';
+type Screen = 'boot' | 'title' | 'play' | 'lesson' | 'puzzle' | 'over' | 'shelf';
 let screen: Screen = 'boot';
 type Variant = 'clash' | 'light' | 'classic';
 let variant: Variant = (store.get('variant') as Variant) || 'clash';
@@ -247,6 +251,7 @@ let titleToken = 0;
 const DEMO = '8/8/8/8/Q2qqqq1/8/8/8 w - - 0 1';
 let flickTimer = 0;
 stage.onLamp = on => { if (on) unlockTrack(8); };
+stage.onDeck = () => { if (screen === 'title') { sound.unlock(); sound.tick(); openShelf(); } };
 stage.onFlick = () => {
   register('flick', '타이틀');
   clearTimeout(flickTimer);
@@ -293,10 +298,11 @@ function showTitleMenu(instant: boolean) {
     + row('t-codex', '03', '현상 도감', found + ' / ' + ENTRIES.length + ' 발견')
     + row('t-tut', '04', '실험 노트', tutorialDone() ? '다시 보기' : '처음이라면')
     + row('t-look', '05', '꾸미기', NAMES.pieces[look.pieces])
-    + row('t-online', '06', '온라인', netConfigured() ? '랭킹전 / 순위표' : '서버 미설정')
-    + row('t-set', '07', '설정', '')
+    + row('t-shelf', '06', '음반장', heard.size + ' / ' + OST.length + ' 음반')
+    + row('t-online', '07', '온라인', netConfigured() ? '랭킹전 / 순위표' : '서버 미설정')
+    + row('t-set', '08', '설정', '')
     + '</div></div>'
-    + '<div class="foot l"><span class="lbl">Red Nebula / v1.0</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
+    + '<div class="foot l"><span class="lbl">Red Nebula / v1.1</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
   $('t-start').onclick = () => { sound.unlock(); if (tutorialDone()) matchSetup(); else { toast('처음이시군요. 실험 노트부터 시작합니다'); controls(); } };
   $('t-book').onclick = () => { sound.unlock(); openBook(); };
   $('t-codex').onclick = () => { sound.unlock(); openCodex(); };
@@ -304,6 +310,7 @@ function showTitleMenu(instant: boolean) {
   $('t-set').onclick = () => openSettings(() => showTitleMenu(true));
   $('t-look').onclick = openLook;
   $('t-online').onclick = () => { sound.unlock(); openOnline(); };
+  $('t-shelf').onclick = () => { sound.unlock(); openShelf(); };
   $('t-sound').onclick = () => { settings.muted = !settings.muted; sound.setMuted(settings.muted); music.setMuted(settings.muted); saveSettings(settings); showTitleMenu(true); };
   $('t-credits').onclick = credits;
   $('t-mark').onclick = e => { e.stopPropagation(); spin($('t-mark'), $('t-mark')); };
@@ -1173,97 +1180,171 @@ function openLook() {
   $('l-back').onclick = () => { stage.aimX = innerWidth > innerHeight * 1.1 ? 2.4 : 0; showTitleMenu(true); stage.flickMode = true; };
 }
 
-// ── online (groundwork): wake the server, show presence and latency; ranked play comes later ──
+/// ── online: not one window but the way to the stage. The jazz club seen from the tables; your card, one big
+// button and the leaderboard; while the queue runs the camera looks round the room and the set is laid out piece by piece.
 let netOff: (() => void) | null = null;
 // one time control for everyone: 衝 moves are animated, so very short clocks don't fit, and one queue pairs faster
 const rankedTc = '5+3';
-const TCS = [rankedTc];
-const QUEUE_WHY: Record<string, string> = { login: '랭킹전은 로그인(Google 또는 손님) 후에 할 수 있습니다', tc: '알 수 없는 시간 규정', twice: '같은 계정이 이미 다른 창에서 찾는 중입니다', server: '서버가 대국을 만들지 못했습니다. 다시 시도해 주세요' };
+const QUEUE_WHY: Record<string, string> = { login: '랭킹전은 로그인(Google 또는 손님) 후에 할 수 있습니다', tc: '알 수 없는 시간 규정입니다', twice: '같은 계정이 이미 다른 창에서 찾는 중입니다', server: '서버가 대국을 만들지 못했습니다. 다시 시도해 주세요' };
 const fmtWait = (ms: number) => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+/** Ranks are named after the club's own ladder: from backstage to the headline act. */
+const RANKS: [number, string][] = [[0, '무대 뒤'], [1200, '첫 무대'], [1400, '단골 연주자'], [1600, '세션 리더'], [1800, '헤드라이너']];
+const rankOf = (r: number) => { let i = 0; RANKS.forEach(([min], k) => { if (r >= min) i = k; }); return i; };
+const rankName = (r: number) => RANKS[rankOf(r)][1];
+/** Where a rating sits inside its rank (0..1), for the result bar. */
+const rankFrac = (r: number) => { const i = rankOf(r), lo = RANKS[i][0] || 1000, hi = RANKS[i + 1]?.[0] ?? 2000; return Math.max(0, Math.min(1, (r - lo) / (hi - lo))); };
+/** The last five ranked results on this device (w / l / d), newest last. */
+const recent = (): string[] => { try { return JSON.parse(store.get('v1:recent') || '[]'); } catch { return []; } };
+const pushRecent = (r: string) => store.set('v1:recent', JSON.stringify([...recent(), r].slice(-5)));
+const dots = () => { const r = recent(); return '<span class="recent">' + Array.from({ length: 5 }, (_, i) => { const x = r[r.length - 5 + i]; return '<i class="' + (x ?? '') + '" data-tip="' + (x === 'w' ? '승' : x === 'l' ? '패' : x === 'd' ? '무' : '아직 없음') + '"></i>'; }).join('') + '</span>'; };
+let lobbyToken = 0;
 function openOnline() {
   screen = 'title';
-  $('screen').className = 'dim';
-  $('screen').innerHTML = '<div class="panel dlg online"><div class="ph"><span class="lbl">온라인</span><span class="lbl">衝 랭킹전</span></div><div class="pb">'
-    + '<div class="net" id="net"></div><div class="acct" id="acct"></div>'
-    + '<div class="ranked"><div class="rk-h"><b>랭킹전</b><span class="tag" id="rk-count"></span></div>'
-    + '<p>서버가 판정하는 衝 대국 / 피셔 시계 / Glicko-2 레이팅. 첫 수를 25초 안에 두지 않으면 중단됩니다.</p>'
-    + '<div class="rk-q" id="rk-q"></div></div>'
-    + '<div class="board-top"><div class="rk-h"><b>순위표</b><span class="tag">Google 계정</span></div><ol id="lb"><li class="muted">불러오는 중…</li></ol></div>'
-    + '</div><div class="acts"><button class="btn" id="n-retry">다시 연결</button><button class="btn" id="n-back">돌아가기 <span class="k">Esc</span></button></div></div>';
-  openPanel($('screen').firstElementChild!);
-  const view = (st: NetState) => {
-    const el = document.getElementById('net'); if (!el) return;
-    const dot = (c: string) => '<i class="dot ' + c + '"></i>';
-    if (st.s === 'off') el.innerHTML = dot('off') + '<div><b>서버가 설정되지 않은 빌드</b><small>배포 때 VITE_SERVER_URL(저장소 변수 SERVER_URL)을 넣으면 켜집니다.</small></div>';
-    else if (st.s === 'waking') el.innerHTML = dot('wait') + '<div><b>서버를 깨우는 중 / ' + Math.round((performance.now() - st.since) / 1000) + '초</b><small>무료 서버는 15분 동안 아무도 없으면 잠듭니다. 처음 깨울 때 최대 1분쯤 걸립니다.</small></div>';
-    else if (st.s === 'joining') el.innerHTML = dot('wait') + '<div><b>로비에 들어가는 중…</b><small>WebSocket 연결</small></div>';
-    else if (st.s === 'online') el.innerHTML = dot('on') + '<div><b>연결됨 / ' + esc(st.you.name) + (st.you.uid ? ' / ' + st.you.rating + (st.you.provisional ? '?' : '') : ' / 로그인 안 됨') + '</b><small>서버 v' + st.version + '</small></div>'
-      + '<dl><div><dt>접속</dt><dd>' + st.online + '<span>명</span></dd></div><div><dt>찾는 중</dt><dd>' + Object.values(st.searching).reduce((a, b) => a + b, 0) + '<span>명</span></dd></div><div><dt>핑</dt><dd>' + st.ping + '<span>ms</span></dd></div></dl>';
-    else el.innerHTML = dot('err') + '<div><b>연결 실패</b><small>' + st.message + '</small></div>';
-    const cnt = document.getElementById('rk-count');
-    if (cnt) cnt.textContent = st.s === 'online' ? TCS.map(t => t + ' ' + (st.searching[t] ?? 0)).join(' / ') : '';
-    queueView(queueState());
-  };
-  // the queue area: find / searching (elapsed, window) / errors
-  const queueView = (q: QueueState) => {
-    const el = document.getElementById('rk-q'); if (!el) return;
-    const st = netState(), ready = st.s === 'online' && !!st.you.uid;
-    // redraw only when something visible changes (the elapsed time ticks separately)
-    const key = q.state + '|' + (q.state === 'searching' ? q.tc + q.range : q.state === 'error' ? q.reason : '') + '|' + ready + '|' + rankedTc + '|' + (st.s === 'online' && !st.you.uid);
-    if (el.dataset.key === key) return;
-    el.dataset.key = key;
-    if (q.state === 'searching') {
-      el.innerHTML = '<div class="searching"><i class="dot wait"></i><b>' + q.tc + ' 상대 찾는 중 / <span id="rk-wait">' + fmtWait(serverNow() - q.since) + '</span></b><small>' + (q.range ? '레이팅 ±' + q.range + ' 안에서' : '레이팅 제한 없음') + '</small></div><button class="btn" id="rk-cancel">취소</button>';
-      $('rk-cancel').onclick = () => { sound.tick(); unqueue(); };
-    } else {
-      el.innerHTML = (q.state === 'error' ? '<small class="err">' + (QUEUE_WHY[q.reason] ?? q.reason) + '</small>' : '')
-        + '<button class="btn main" id="rk-go"' + (ready ? '' : ' disabled') + '>대전 찾기 <span class="k">' + rankedTc + '</span></button>'
-        + (st.s === 'online' && !st.you.uid ? '<small>먼저 위에서 로그인하세요.</small>' : '');
-      document.getElementById('rk-go')?.addEventListener('click', () => { sound.stamp(); queue(rankedTc); });
-    }
-  };
-
-  netOff?.(); netOff = onNet(view);
-  const qOff = onQueue(queueView);
-  // account (Firebase Auth): Google or guest; the server verifies the token when the lobby is joined
-  const acct = (p: Profile | null) => {
-    const el = document.getElementById('acct'); if (!el) return;
-    // a remembered sign-in can resolve after the lobby was joined as a guest: rejoin with the token
-    const ns = netState(); if (p && ns.s === 'online' && ns.you.uid !== p.uid) void netDisconnect().then(() => netConnect());
-    if (!accountsConfigured()) { el.innerHTML = '<span class="lbl">계정</span><small>이 빌드에는 Firebase 설정이 없습니다 (FIREBASE_* 변수).</small>'; return; }
-    el.innerHTML = p
-      ? '<span class="lbl">계정</span><div class="who"><b>' + esc(p.name) + '</b><small>' + (p.guest ? '손님 계정 / 이 기기에만 남음 / 순위표 제외' : 'Google 계정') + ' / 레이팅 ' + p.rating + (p.provisional ? '?' : '') + ' / ' + p.games + '판</small></div>'
-        + '<div class="acts2"><input id="a-name" maxlength="16" placeholder="이름 바꾸기"><button class="btn sm" id="a-ren">바꾸기</button>' + (p.guest ? '<button class="btn sm" id="a-google">Google로 저장</button>' : '') + '<button class="btn sm" id="a-out">로그아웃</button></div>'
-      : '<span class="lbl">계정</span><small>랭킹전 기록은 계정에 남습니다.</small><div class="acts2"><button class="btn sm" id="a-google">Google로 로그인</button><button class="btn sm" id="a-guest">손님으로 시작</button></div>';
-    const fail = (e: unknown) => toast('로그인하지 못했습니다. ' + ((e as { code?: string }).code ?? String(e)));
-    const rejoin = async () => { await netDisconnect(); void netConnect(); };
+  const token = ++lobbyToken, alive = () => token === lobbyToken && !!document.getElementById('lobby');
+  stage.flickMode = false; stage.camLocked = true; stage.clearStrobe(); stage.chalk.clearNow();
+  $('hud').hidden = true; $('note').hidden = true;
+  // the stage: the club, an empty board, the camera among the tables
+  const EMPTY = '8/8/8/8/8/8/8/8 w - - 0 1';
+  void goWorld('club', false).then(() => {
+    if (!alive()) return;
+    stage.homeYaw = 0; stage.sync(fromFen(EMPTY)); stage.aimX = 0; stage.aimZ = -1.2;
+    gsap.to(stage, { pitch: .36, dist: 33, yaw: 0, duration: 2.4, ease: 'power2.inOut' });
+  });
+  $('screen').className = 'lobby';
+  $('screen').innerHTML = '<div id="lobby">'
+    + '<div class="lb-me" id="lb-me"></div>'
+    + '<button class="btn lb-back" id="n-back">돌아가기 <span class="k">Esc</span></button>'
+    + '<div class="lb-top" id="lb-top"><button class="lb-th" id="lb-th"><b>순위표</b><span id="lb-mine"></span><i class="chev">▾</i></button><ol id="lb" hidden><li class="muted">불러오는 중입니다</li></ol></div>'
+    + '<div class="lb-go" id="lb-go"></div>'
+    + '<div class="lb-net" id="lb-net"></div>'
+    + '</div>';
+  gsap.fromTo('#lobby > *', { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .7, stagger: .08, delay: .5, ease: 'power3.out' });
+  // my card: name, a big rating, the rank's name, the last five results
+  const meView = (p: Profile | null) => {
+    const el = document.getElementById('lb-me'); if (!el) return;
+    if (!accountsConfigured()) { el.innerHTML = '<span class="lbl">계정</span><p class="lb-small">이 빌드에는 Firebase 설정이 없습니다.</p>'; return; }
+    if (!p) { el.innerHTML = '<span class="lbl">객석</span><b class="lb-name">아직 이름이 없습니다</b><p class="lb-small">랭킹전 기록은 계정에 남습니다. 아래에서 로그인해 주세요.</p>'; return; }
+    el.innerHTML = '<span class="lbl">' + (p.guest ? '손님 계정 / 이 기기에만 남습니다' : 'Google 계정') + '</span>'
+      + '<b class="lb-name">' + esc(p.name) + '</b>'
+      + '<div class="lb-rating"><b>' + p.rating + '</b>' + (p.provisional ? '<i data-tip="열 판 남짓 두면 레이팅이 자리를 잡습니다">잠정</i>' : '') + '</div>'
+      + '<div class="lb-rank">' + rankName(p.rating) + '<span>' + p.games + '판</span>' + dots() + '</div>'
+      + '<details class="lb-acct"><summary>계정 관리</summary><div class="acts2"><input id="a-name" maxlength="16" placeholder="새 이름"><button class="btn sm" id="a-ren">이름 바꾸기</button>'
+      + (p.guest ? '<button class="btn sm" id="a-google">Google로 저장</button>' : '') + '<button class="btn sm" id="a-out">로그아웃</button></div></details>';
+    const fail = (e: unknown) => toast('처리하지 못했습니다. ' + ((e as { code?: string }).code ?? String(e)));
     document.getElementById('a-google')?.addEventListener('click', () => { sound.tick(); signInGoogle().then(rejoin, fail); });
-    document.getElementById('a-guest')?.addEventListener('click', () => { sound.tick(); signInGuest().then(rejoin, fail); });
     document.getElementById('a-out')?.addEventListener('click', () => { sound.tick(); accountSignOut().then(rejoin, fail); });
     const nameIn = document.getElementById('a-name') as HTMLInputElement | null;
     const doRename = () => { if (nameIn?.value.trim()) accountRename(nameIn.value).then(() => { toast('이름을 바꿨습니다. 다음 대국부터 보입니다'); void rejoin(); }, fail); };
     document.getElementById('a-ren')?.addEventListener('click', doRename);
     nameIn?.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') doRename(); });
   };
-  const acctOff = onAccount(acct);
+  const rejoin = async () => { await netDisconnect(); void netConnect(); };
+  // the one big button: sign in, or go on stage; while searching it shrinks to a bar at the bottom
+  const goView = () => {
+    const el = document.getElementById('lb-go'); if (!el) return;
+    const st = netState(), q = queueState(), p = account();
+    const ready = st.s === 'online' && !!st.you.uid;
+    const key = q.state + '|' + (q.state === 'searching' ? q.range : q.state === 'error' ? q.reason : '') + '|' + ready + '|' + st.s + '|' + !!p;
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.classList.toggle('bar', q.state === 'searching');
+    if (accountsConfigured() && !p) {
+      el.innerHTML = '<button class="btn main big" id="a-google">Google로 로그인</button><button class="btn" id="a-guest">손님으로 시작</button>';
+      const fail = (e: unknown) => toast('로그인하지 못했습니다. ' + ((e as { code?: string }).code ?? String(e)));
+      $('a-google').onclick = () => { sound.tick(); signInGoogle().then(rejoin, fail); };
+      $('a-guest').onclick = () => { sound.tick(); signInGuest().then(rejoin, fail); };
+    } else if (q.state === 'searching') {
+      el.innerHTML = '<i class="dot wait"></i><b>상대를 찾는 중 <span id="rk-wait">' + fmtWait(serverNow() - q.since) + '</span></b><small>' + (q.range ? '레이팅 ±' + q.range + ' 안에서' : '레이팅 제한 없이') + '</small><button class="btn sm" id="rk-cancel">취소</button>';
+      $('rk-cancel').onclick = () => { sound.tick(); unqueue(); };
+      laySet(true);
+    } else {
+      el.innerHTML = (q.state === 'error' ? '<small class="err">' + (QUEUE_WHY[q.reason] ?? q.reason) + '</small>' : '')
+        + '<button class="btn main big" id="rk-go"' + (ready ? '' : ' disabled') + '>무대에 오르기</button><small>衝 규칙 / ' + rankedTc + ' 피셔 시계 / 첫 수는 25초 안에</small>';
+      document.getElementById('rk-go')?.addEventListener('click', () => { sound.stamp(); queue(rankedTc); });
+      laySet(false);
+    }
+  };
+  // while waiting: the camera strolls among the tables and the set is laid out on the stage, one piece at a time
+  let laying = 0;
+  const laySet = (on: boolean) => {
+    if (on && laying) return; // already laying out (the search window only widened)
+    clearInterval(laying); laying = 0;
+    if (!on) { gsap.to(stage, { yaw: 0, pitch: .36, dist: 33, duration: 2, ease: 'power2.inOut', overwrite: true }); return; }
+    const full = fromFen(START), order = full.board.map((x, i) => (x ? i : -1)).filter(i => i >= 0).sort(() => Math.random() - .5);
+    let p = fromFen(EMPTY), n = 0;
+    laying = window.setInterval(() => {
+      if (!alive() || queueState().state !== 'searching') { clearInterval(laying); return; }
+      if (n >= order.length) { n = 0; p = fromFen(EMPTY); stage.sync(p); return; }
+      const sq = order[n++], b = p.board.slice(); b[sq] = full.board[sq]; p = { ...p, board: b };
+      stage.sync(p); sound.clack(.5, .2);
+    }, 1400);
+    const t0 = performance.now();
+    const stroll = () => {
+      if (!alive() || queueState().state !== 'searching') return;
+      const t = (performance.now() - t0) / 1000;
+      stage.yaw = Math.sin(t * .07) * .9; stage.pitch = .36 + Math.sin(t * .05) * .1; stage.dist = 33 + Math.sin(t * .04) * 5;
+      requestAnimationFrame(stroll);
+    };
+    gsap.killTweensOf(stage); requestAnimationFrame(stroll);
+  };
+  // connection: one small dot; words only when something is wrong
+  const netView = (st: NetState) => {
+    const el = document.getElementById('lb-net'); if (!el) return;
+    const dot = (c: string) => '<i class="dot ' + c + '"></i>';
+    if (st.s === 'off') el.innerHTML = dot('off') + '<span>서버가 설정되지 않은 빌드입니다</span>';
+    else if (st.s === 'waking') el.innerHTML = dot('wait') + '<span>서버를 깨우는 중입니다 ' + Math.round((performance.now() - st.since) / 1000) + '초. 처음에는 1분쯤 걸릴 수 있습니다</span>';
+    else if (st.s === 'joining') el.innerHTML = dot('wait') + '<span>들어가는 중입니다</span>';
+    else if (st.s === 'online') el.innerHTML = '<span data-tip="서버에 연결되어 있습니다">' + dot('on') + '</span>';
+    else { el.innerHTML = dot('err') + '<span>연결하지 못했습니다</span><button class="btn sm" id="n-retry">다시 연결</button>'; $('n-retry').onclick = () => { sound.tick(); void rejoin(); }; }
+    goView();
+  };
+  // leaderboard: a folded card that shows my place; opened, the top 30 with my row lit
+  let rows: Awaited<ReturnType<typeof leaderboard>> = [];
+  const markMine = (p: Profile | null) => {
+    const m = document.getElementById('lb-mine'); if (!m) return;
+    const i = p ? rows.findIndex(r => r.uid === p.uid) : -1;
+    m.textContent = i >= 0 ? '내 순위 ' + (i + 1) + '위' : rows.length ? '상위 ' + rows.length + '명' : '';
+    document.querySelectorAll('#lb li[data-uid]').forEach(li => li.classList.toggle('me', !!p && (li as HTMLElement).dataset.uid === p.uid));
+  };
+  netOff?.(); netOff = onNet(netView);
+  const qOff = onQueue(goView);
+  const acctOff = onAccount(p => {
+    // a remembered sign-in can resolve after the lobby was joined as a guest: rejoin with the token
+    const ns = netState(); if (p && ns.s === 'online' && ns.you.uid !== p.uid) void rejoin();
+    meView(p); goView(); markMine(p);
+  });
   void refreshProfile().catch(() => {});
-  // leaderboard
-  void leaderboard().then(rows => {
-    const ol = document.getElementById('lb'); if (!ol) return;
-    ol.innerHTML = rows.length ? rows.map((r, i) => '<li><span class="rk">' + (i + 1) + '</span><span class="nm">' + esc(r.name) + '</span><span class="rt">' + r.rating + (r.provisional ? '?' : '') + '</span><span class="wl">' + r.wins + '승 ' + r.losses + '패 ' + r.draws + '무</span></li>').join('') : '<li class="muted">아직 기록이 없습니다. 첫 이름을 올려 보세요.</li>';
+  void leaderboard().then(r => {
+    rows = r; const ol = document.getElementById('lb'); if (!ol) return;
+    ol.innerHTML = rows.length ? rows.map((x, i) => '<li data-uid="' + esc(x.uid) + '"><span class="rk">' + (i + 1) + '</span><span class="nm">' + esc(x.name) + '<small>' + rankName(x.rating) + '</small></span><span class="rt">' + x.rating + (x.provisional ? '?' : '') + '</span><span class="wl">' + x.wins + '승 ' + x.losses + '패 ' + x.draws + '무</span></li>').join('') : '<li class="muted">아직 기록이 없습니다. 첫 이름을 올려 보세요.</li>';
+    markMine(account());
   }, () => { const ol = document.getElementById('lb'); if (ol) ol.innerHTML = '<li class="muted">순위표를 불러오지 못했습니다.</li>'; });
+  $('lb-th').onclick = () => { sound.tick(); const ol = $('lb'); ol.hidden = !ol.hidden; $('lb-top').classList.toggle('open', !ol.hidden); };
   const tick = window.setInterval(() => {
-    const el = document.getElementById('net'); if (!el) { clearInterval(tick); return; }
-    if (netState().s === 'waking') view(netState());
+    if (!alive()) { clearInterval(tick); return; }
+    if (netState().s === 'waking') netView(netState());
     const q = queueState(), w = document.getElementById('rk-wait'); if (q.state === 'searching' && w) w.textContent = fmtWait(serverNow() - q.since);
   }, 500);
   void netConnect();
-  const close = () => { acctOff(); qOff(); netOff?.(); netOff = null; };
+  const close = () => { acctOff(); qOff(); netOff?.(); netOff = null; clearInterval(laying); clearInterval(tick); lobbyToken++; };
   onlineClose = close;
-  $('n-retry').onclick = async () => { sound.tick(); await netDisconnect(); void netConnect(); };
-  $('n-back').onclick = () => { close(); unqueue(); void netDisconnect(); title(true); };
+  $('n-back').onclick = () => { close(); unqueue(); void netDisconnect(); gsap.killTweensOf(stage); stage.resetCamera(); title(true); };
 }
 let onlineClose: (() => void) | null = null;
+
+/** Face to face: the light gathers on the stage and the two names meet from either side (about 1.5 s). */
+function faceOff(mine: { name: string; rating: number; provisional?: boolean }, theirs: { name: string; rating: number; provisional?: boolean }) {
+  const el = document.createElement('div'); el.id = 'faceoff';
+  const plate = (p: typeof mine, side: string) => '<div class="fo ' + side + '"><span>' + rankName(p.rating) + '</span><b>' + esc(p.name) + '</b><em>' + p.rating + (p.provisional ? '?' : '') + '</em></div>';
+  el.innerHTML = plate(mine, 'l') + '<i class="vs">衝</i>' + plate(theirs, 'r');
+  document.body.append(el);
+  gsap.timeline({ onComplete: () => el.remove() })
+    .fromTo(el, { opacity: 0 }, { opacity: 1, duration: .25 })
+    .fromTo(el.querySelector('.l'), { x: -140, opacity: 0 }, { x: 0, opacity: 1, duration: .55, ease: 'power3.out' }, 0)
+    .fromTo(el.querySelector('.r'), { x: 140, opacity: 0 }, { x: 0, opacity: 1, duration: .55, ease: 'power3.out' }, 0)
+    .fromTo(el.querySelector('.vs'), { scale: 1.6, opacity: 0 }, { scale: 1, opacity: 1, duration: .4, ease: 'back.out(2)' }, .35)
+    .to(el, { opacity: 0, duration: .5, delay: 1.1 });
+}
 
 // ── ranked game: the server owns the position and the clocks; we propose moves and replay what it confirms ──
 let match: Match | null = null;
@@ -1281,8 +1362,9 @@ type Seat = { color: Side; tc: string; opponent: { name: string; rating: number;
 onMatched(m => void startOnline(m));
 async function startOnline(m: Seat) {
   unlockTrack(9);
-  onlineClose?.(); onlineClose = null;
-  sound.stamp(); toast('상대를 찾았습니다. ' + m.opponent.name + ' (' + m.opponent.rating + (m.opponent.provisional ? '?' : '') + ')');
+  onlineClose?.(); onlineClose = null; gsap.killTweensOf(stage);
+  sound.stamp();
+  const mine = account(); faceOff({ name: mine?.name ?? '나', rating: mine?.rating ?? 1500, provisional: mine?.provisional }, m.opponent);
   plies = 0; drawOffer = null; awayUntil = 0; clock = null; netChain = Promise.resolve();
   variant = 'clash'; mode = 'clash'; screen = 'play'; puz = null;
   resetBoard(START); me = m.color;
@@ -1417,16 +1499,101 @@ async function onlineEnd(e: MatchEnd) {
   ab ? sound.tick() : win ? sound.win() : draw ? sound.tick() : sound.lose();
   resultTrack = ab || draw ? 0 : win ? 11 : 12; if (resultTrack) unlockTrack(resultTrack);
   const rc = e.ratings?.[me];
-  const ratingLine = rc ? '<div class="rating-change ' + (rc.delta > 0 ? 'up' : rc.delta < 0 ? 'down' : '') + '"><span>' + rc.before + '</span><i>→</i><b>' + rc.after + (rc.provisional ? '?' : '') + '</b><em>' + (rc.delta > 0 ? '+' : '') + rc.delta + '</em></div>' : ab ? '<p class="sub">레이팅 변화 없음</p>' : '';
+  if (!ab) pushRecent(win ? 'w' : draw ? 'd' : 'l');
+  // the rating bar runs from the old value to the new one; a new rank gets its own moment
+  const ratingLine = rc ? '<div class="rbar ' + (rc.delta > 0 ? 'up' : rc.delta < 0 ? 'down' : '') + '"><div class="rb-h"><span id="rb-rank">' + rankName(rc.before) + '</span><b id="rb-num">' + rc.before + '</b><em>' + (rc.delta > 0 ? '+' : '') + rc.delta + '</em></div><div class="rb-track"><i id="rb-fill" style="width:' + Math.round(rankFrac(rc.before) * 100) + '%"></i></div><p class="rb-new" id="rb-new" hidden></p></div>' : ab ? '<p class="sub">레이팅 변화가 없습니다</p>' : '';
   $('screen').className = 'dim';
   $('screen').innerHTML = '<div class="panel dlg result"><div class="ph"><span class="lbl">랭킹전 / ' + (onlineInfo?.tc ?? '') + '</span><span class="lbl">' + plies + '수</span></div><div class="pb">'
     + '<div class="big ' + (ab ? '' : win ? 'win' : draw ? '' : 'lose') + '">' + (ab ? '중단' : win ? '승리' : draw ? '무승부' : '패배') + '</div><p class="sub">' + (REASON_KO[e.reason] ?? e.reason) + '</p>' + ratingLine
-    + '<div class="idx">' + row('r-again', '01', '다시 찾기', rankedTc, 'main') + row('r-home', '02', '처음으로', '') + '</div></div></div>';
+    + '<div class="idx">' + row('r-again', '01', '다시 무대로', '', 'main') + row('r-home', '02', '나가기', '') + '</div></div></div>';
   openPanel($('screen').firstElementChild!); wireRows($('screen'));
+  if (rc) {
+    const num = { v: rc.before }, fill = $('rb-fill'), crossed = rankOf(rc.after) !== rankOf(rc.before);
+    gsap.to(num, { v: rc.after, duration: 1.6, delay: .6, ease: 'power2.out', onUpdate: () => {
+      const v = Math.round(num.v); const n = document.getElementById('rb-num'); if (!n) return;
+      n.textContent = String(v) + (rc.provisional && v === rc.after ? '?' : ''); fill.style.width = Math.round(rankFrac(v) * 100) + '%'; $('rb-rank').textContent = rankName(v);
+    }, onComplete: () => {
+      if (!crossed || !document.getElementById('rb-new')) return;
+      const el = $('rb-new'); el.hidden = false; el.textContent = (rc.after > rc.before ? '새 등급에 올랐습니다. ' : '등급이 내려갔습니다. ') + rankName(rc.before) + ' → ' + rankName(rc.after);
+      sound.stamp(); gsap.fromTo(el, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: .5 });
+    } });
+  }
   renderClocks();
   void refreshProfile().catch(() => {});
-  $('r-again').onclick = () => { void m?.leave(); openOnline(); setTimeout(() => queue(rankedTc), 300); };
-  $('r-home').onclick = () => { void m?.leave(); title(true); };
+  $('r-again').onclick = () => { void m?.leave(); resultTrack = 0; openOnline(); setTimeout(() => queue(rankedTc), 900); };
+  $('r-home').onclick = () => { void m?.leave(); resultTrack = 0; unqueue(); void netDisconnect(); title(true); };
+}
+
+// ── the record shelf: fourteen sleeves and the turntable. Records you have heard can be played here at will ──
+const UNLOCK_HINT: Record<string, string> = {
+  start: '처음부터 있습니다', lamp: '실험실의 전등을 눌러 보세요', ranked: '랭킹전에 나가면 얻습니다', crisis: '위기의 순간에 들립니다',
+  win: '대국에서 이기면 얻습니다', loss: '대국에서 지면 얻습니다', codex: '현상 도감을 모두 채우면 얻습니다', ending: '당구 문제 100개를 모두 풀면 얻습니다',
+};
+const hintFor = (t: Track) => t.unlock === 'world' ? '「' + (WORLDS.find(w => w.id === t.world)?.name ?? '실험실') + '」에 가면 얻습니다' : UNLOCK_HINT[t.unlock];
+let deck: TurntableView | null = null;
+let crackleOn = store.get('v1:crackle') !== '0';
+function openShelf() {
+  const back = () => { closeShelf(); title(true); };
+  screen = 'shelf'; busy = true;
+  music.stop(1.2);
+  $('hud').hidden = true; $('note').hidden = true;
+  $('screen').className = 'shelf';
+  const sleeves = OST.map(t => {
+    const open = heard.has(t.no);
+    return '<button class="sleeve' + (open ? '' : ' locked') + '" data-no="' + t.no + '"' + (open ? ' data-tip-h="' + esc(t.title) + '" data-tip="' + esc(t.genre + ', ' + fmtDur(t.dur) + '. ' + t.role) + '"' : ' data-tip-h="' + String(t.no).padStart(2, '0') + '" data-tip="' + esc(hintFor(t)) + '"') + '><img alt="" src="' + sleeveArt(t, 240, !open).toDataURL() + '"></button>';
+  }).join('');
+  $('screen').innerHTML = '<div id="shelf">'
+    + '<div class="sh-head"><span class="lbl">음반장</span><b>衝 Original Soundtrack</b><span class="sh-count">' + heard.size + ' / ' + OST.length + '</span><button class="btn" id="sh-back">돌아가기 <span class="k">Esc</span></button></div>'
+    + '<div class="sh-deck" id="sh-deck"><p class="sh-help" id="sh-help">슬리브를 고르면 음반을 올립니다. 톤암을 끌어 원하는 곳에 내려놓을 수 있습니다.</p></div>'
+    + '<div class="sh-side"><div class="sh-now" id="sh-now"></div>'
+    + '<div class="sh-ctl"><div class="seg" id="sh-rpm"><button data-r="33" class="on">33⅓</button><button data-r="45">45</button></div>'
+    + '<button class="btn sm" id="sh-cue">들기 / 내리기</button><button class="btn sm" id="sh-cover">덮개</button><button class="btn sm' + (crackleOn ? ' on' : '') + '" id="sh-crackle">지글 소리</button></div>'
+    + '<div class="sh-grid" id="sh-grid">' + sleeves + '</div></div></div>';
+  stage.paused = true;
+  const now = () => {
+    const el = document.getElementById('sh-now'); if (!el) return;
+    const t = OST.find(x => x.no === deck?.loaded);
+    if (!t) { el.innerHTML = '<span class="lbl">재생 중인 음반 없음</span><b class="sh-title">衝</b><p>' + COMPOSER + '</p>'; return; }
+    const p = music.playing === t.no ? music.position() : null;
+    el.innerHTML = '<span class="lbl">' + String(t.no).padStart(2, '0') + '  ' + t.role + '</span><b class="sh-title">' + esc(t.title) + '</b><p>' + esc(t.genre) + '</p>'
+      + '<div class="sh-time"><span>' + (p ? fmtDur(p.t) : deck?.state === 'lifted' ? '들림' : '0:00') + '</span><i><b style="width:' + (p ? Math.min(100, p.t / p.d * 100) : 0).toFixed(1) + '%"></b></i><span>' + fmtDur(t.dur) + '</span></div>';
+  };
+  deck = new TurntableView($('sh-deck'), {
+    play: f => {
+      const t = OST.find(x => x.no === deck?.loaded); if (!t) return;
+      sound.unlock(); music.playAt(t.no, f * (t.dur || 0)); if (crackleOn) sound.vinyl(true);
+    },
+    stop: () => { music.stop(.5); sound.vinyl(false); },
+    position: () => { if (!deck || music.playing !== deck.loaded) return null; const p = music.position(); return p ? p.t / p.d : null; },
+    rate: r => { music.setRate(r); document.querySelectorAll('#sh-rpm button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.r === (r > 1 ? '45' : '33'))); },
+    sound: k => { k === 'needle' ? sound.needle() : k === 'lift' ? sound.lift() : k === 'cover' ? sound.lid() : sound.tick(); },
+    motor: on => sound.motor(on),
+  });
+  music.onEnd = () => { sound.vinyl(false); deck?.ended(); };
+  const ticker = window.setInterval(() => { if (!document.getElementById('shelf')) { clearInterval(ticker); return; } now(); }, 250);
+  now();
+  document.querySelectorAll<HTMLButtonElement>('#sh-grid .sleeve').forEach(b => b.onclick = () => {
+    const no = Number(b.dataset.no), t = OST.find(x => x.no === no)!;
+    if (!heard.has(no)) { sound.miss(); toast(hintFor(t)); return; }
+    sound.unlock(); sound.tick();
+    document.querySelectorAll('#sh-grid .sleeve').forEach(x => x.classList.toggle('on', x === b));
+    $('sh-help').hidden = true;
+    void deck?.load(no, labelArt(t));
+  });
+  document.querySelectorAll<HTMLButtonElement>('#sh-rpm button').forEach(b => b.onclick = () => deck?.setRpm(b.dataset.r === '45' ? 45 : 33));
+  $('sh-cue').onclick = () => { sound.lift(); deck?.cue(); };
+  $('sh-cover').onclick = () => deck?.toggleCover();
+  $('sh-crackle').onclick = () => {
+    crackleOn = !crackleOn; store.set('v1:crackle', crackleOn ? '1' : '0'); $('sh-crackle').classList.toggle('on', crackleOn);
+    sound.vinyl(crackleOn && deck?.state === 'playing');
+  };
+  $('sh-back').onclick = back;
+  gsap.fromTo('#shelf .sleeve', { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .35, stagger: .03, ease: 'power3.out', delay: .15 });
+}
+function closeShelf() {
+  deck?.dispose(); deck = null;
+  music.onEnd = () => {}; music.setRate(1); music.stop(.6); sound.vinyl(false); sound.motor(false);
+  stage.paused = false; busy = false;
 }
 
 // ── ending: after the hundredth problem, back to where it began ──────────
@@ -1622,6 +1789,7 @@ document.addEventListener('keydown', e => {
     if (document.getElementById('l-back')) { $('l-back').click(); return; }
     if (document.getElementById('c-back')) { $('c-back').click(); return; }
     if (document.getElementById('n-back')) { $('n-back').click(); return; }
+    if (document.getElementById('sh-back')) { $('sh-back').click(); return; }
     if (overlay && screen !== 'title' && screen !== 'over') { clearScreen(); return; }
     if (screen === 'puzzle' && pz.from >= 0) { pz.from = -1; drawSelection(); return; }
     if (selected >= 0) { selected = -1; drawSelection(); } else menu();
@@ -1647,7 +1815,7 @@ buildLogo();
 void boot();
 
 if (import.meta.env.DEV) Object.assign(window, { shou: {
-  stage, music, playEnding, get pos() { return pos; }, newGame, experiment, controls, title, commit, onSquare, openBook, openCodex, openPuzzle, PUZZLES, register,
+  stage, music, playEnding, get deck() { return deck; }, openShelf, openOnline, faceOff, get pos() { return pos; }, newGame, experiment, controls, title, commit, onSquare, openBook, openCodex, openPuzzle, PUZZLES, register,
   click: (s: string) => onSquare(parse(s), 0), hover: (s: string) => onHover(parse(s)),
   pick: (o: number) => (document.querySelector('[data-o="' + o + '"]') as HTMLButtonElement)?.click(),
   setMode: (m: Mode) => { mode = m; }, legal: () => legal(pos, mode), unlockAll: () => store.set('v1:allopen', '1'),

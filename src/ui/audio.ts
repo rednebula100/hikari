@@ -90,4 +90,37 @@ export class Sound {
   key() { this.noise(.018, .012 + Math.random() * .006, { from: 2600 + Math.random() * 900, to: 1800, q: 2.5, attack: .002 }); }
   /** Easter egg spin: a short whoosh. */
   whoosh() { this.noise(.45, .05, { from: 600, to: 2400, q: .8, attack: .12 }); }
+  // ── the turntable ──
+  /** The stylus meets the groove: a soft thump and a short scratch. */
+  needle() { this.tone(70, .12, 'sine', .12, { glide: 45 }); this.noise(.06, .05, { from: 2400, to: 900, q: 1.1 }); }
+  /** The cue lifts the arm. */
+  lift() { this.noise(.05, .02, { from: 1800, q: 2 }); this.tone(320, .05, 'triangle', .015); }
+  /** The acrylic lid on its hinges. */
+  lid() { this.noise(.18, .03, { from: 900, to: 500, q: 1.4, attack: .03 }); this.tone(180, .1, 'triangle', .02, { delay: .14 }); }
+  private crackle: { src: AudioBufferSourceNode; g: GainNode } | null = null;
+  private motorHum: { o: OscillatorNode; g: GainNode } | null = null;
+  /** Surface noise: sparse clicks and a faint hiss, looped; very quiet. */
+  vinyl(on: boolean) {
+    const c = this.ensure(); if (!c || !this.out) return;
+    if (!on) { if (this.crackle) { const k = this.crackle; k.g.gain.setTargetAtTime(0, c.currentTime, .15); setTimeout(() => k.src.stop(), 600); this.crackle = null; } return; }
+    if (this.crackle) return;
+    const n = c.sampleRate * 3, buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < n; i++) { b = b * .97 + (Math.random() * 2 - 1) * .03; d[i] = b * .25; }
+    for (let k = 0; k < 70; k++) { const at = Math.floor(Math.random() * (n - 40)), a = (Math.random() < .15 ? .9 : .35) * (Math.random() < .5 ? -1 : 1); for (let j = 0; j < 30; j++) d[at + j] += a * Math.exp(-j / 4) * (j % 2 ? -.6 : 1); }
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 700;
+    const g = c.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(.05, c.currentTime, .3);
+    src.connect(hp); hp.connect(g); g.connect(this.out); src.start();
+    this.crackle = { src, g };
+  }
+  /** The motor: a low, barely-there hum while the platter turns. */
+  motor(on: boolean) {
+    const c = this.ensure(); if (!c || !this.out) return;
+    if (!on) { if (this.motorHum) { const m = this.motorHum; m.g.gain.setTargetAtTime(0, c.currentTime, .4); setTimeout(() => m.o.stop(), 2000); this.motorHum = null; } return; }
+    if (this.motorHum) return;
+    const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = 100;
+    g.gain.value = 0; g.gain.setTargetAtTime(.006, c.currentTime, .5); o.connect(g); g.connect(this.out); o.start();
+    this.motorHum = { o, g };
+  }
 }

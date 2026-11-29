@@ -8,7 +8,7 @@ const opus = typeof Audio !== 'undefined' && !!new Audio().canPlayType('audio/we
 const url = (no: number) => base + String(no).padStart(2, '0') + (opus ? '.webm' : '.m4a')
 const FADE = 1.8, LOOP_FADE = 3.2
 
-interface Voice { no: number; el: HTMLAudioElement; g: GainNode; src: MediaElementAudioSourceNode; looped: boolean }
+interface Voice { no: number; el: HTMLAudioElement; g: GainNode; src: MediaElementAudioSourceNode; looped: boolean; once: boolean }
 
 export class Music {
   private ctx: AudioContext | null = null
@@ -20,6 +20,9 @@ export class Music {
   muted = false
   /** called when a track starts for real (the shelf marks it as heard) */
   onStart: (no: number) => void = () => {}
+  /** called when a track played once (from the turntable) reaches its end */
+  onEnd: (no: number) => void = () => {}
+  private rate = 1
 
   constructor(private context: () => AudioContext | null) {}
 
@@ -44,15 +47,34 @@ export class Music {
     for (const v of this.voices) this.fadeOut(v)
     if (no) this.voice(no, 0)
   }
+  /** The turntable: play a track from a point, once (no loop), cutting quickly over whatever was playing. */
+  playAt(no: number, at: number, fade = .35) {
+    this.want = no
+    const c = this.ensure(); if (!c) return
+    for (const v of this.voices) this.fadeOut(v, fade)
+    const v = this.voice(no, at, true); v.el.playbackRate = this.rate
+  }
+  /** Where the current track is: seconds and running time (null when nothing plays yet). */
+  position(): { t: number; d: number } | null {
+    const v = [...this.voices].reverse().find(x => x.no === this.want && !x.looped)
+    if (!v || !Number.isFinite(v.el.duration) || v.el.paused) return null
+    return { t: v.el.currentTime, d: v.el.duration }
+  }
+  /** 33 or 45 rpm: the record simply runs faster (and higher), like vinyl. */
+  setRate(r: number) {
+    this.rate = r
+    for (const v of this.voices) { v.el.preservesPitch = false; v.el.playbackRate = r }
+  }
   /** Fade everything out over `s` seconds (the ending's blackout). */
   stop(s = FADE) { this.want = 0; for (const v of this.voices) this.fadeOut(v, s) }
 
-  private voice(no: number, at: number) {
+  private voice(no: number, at: number, once = false) {
     const c = this.ctx!, el = new Audio(url(no))
     el.crossOrigin = 'anonymous'; el.preload = 'auto'; el.currentTime = at
     const src = c.createMediaElementSource(el), g = c.createGain()
     g.gain.value = 0; src.connect(g); g.connect(this.master!)
-    const v: Voice = { no, el, g, src, looped: false }
+    el.preservesPitch = false
+    const v: Voice = { no, el, g, src, looped: false, once }
     this.voices.push(v)
     el.addEventListener('playing', () => { g.gain.setTargetAtTime(1, c.currentTime, FADE / 3); this.onStart(no) }, { once: true })
     void el.play().catch(() => { /* waits for a user gesture; watch() retries */ })
@@ -69,6 +91,7 @@ export class Music {
     if (c.state === 'suspended') return
     for (const v of [...this.voices]) {
       if (v.no !== this.want || v.looped) continue
+      if (v.once) { if (v.el.ended) { this.want = 0; this.fadeOut(v, .2); this.onEnd(v.no) } else if (v.el.paused && v.el.readyState < 3) void v.el.play().catch(() => {}); continue }
       if (v.el.paused && !v.el.ended && v.el.currentTime < .1) { void v.el.play().catch(() => {}); continue }
       const meta = OST.find(t => t.no === v.no), d = v.el.duration
       if (!meta?.loop || !Number.isFinite(d)) continue
