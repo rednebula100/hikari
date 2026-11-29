@@ -186,7 +186,7 @@ export class Stage {
     this.sound.whoosh();
   }
   private updateDust(now: number) {
-    if (this.debris.ready && !this.reduced) {
+    if (this.debris.ready && !this.reduced && !this.flickMode) { // the title's flicking game keeps its pieces
       const inside = (x: number, y: number, z: number) => Math.abs(x) < 4.2 && Math.abs(z) < 4.2 && y > this.surface - .4;
       for (const o of this.debris.settled(now, inside, 650)) this.dissolve(o);
     }

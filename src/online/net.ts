@@ -12,7 +12,7 @@ export type NetState =
   | { s: 'off' }                                   // no server configured in this build
   | { s: 'waking'; tries: number; since: number } // free Render instances sleep after 15 idle minutes
   | { s: 'joining' }
-  | { s: 'online'; online: number; signed: number; searching: Record<string, number>; ping: number; offset: number; version: string; you: PlayerCard }
+  | { s: 'online'; online: number; signed: number; searching: Record<string, number>; ping: number; offset: number; version: string; you: PlayerCard; authError?: string }
   | { s: 'error'; message: string }
 export type QueueState =
   | { state: 'idle' }
@@ -160,9 +160,10 @@ export async function connect() {
     room = r
     let online = 0, signed = 0, ping = 0, searching: Record<string, number> = {}
     let you: PlayerCard = { uid: null, name: '손님', guest: true, rating: 1500, provisional: true, games: 0 }
-    const show = () => net.set({ s: 'online', online, signed, searching, ping, offset, version: health.version, you })
+    let authError: string | undefined
+    const show = () => net.set({ s: 'online', online, signed, searching, ping, offset, version: health.version, you, authError })
     r.onMessage('presence', (m: { online: number; signed?: number; searching?: Record<string, number> }) => { online = m.online; signed = m.signed ?? 0; searching = m.searching ?? {}; show() })
-    r.onMessage('welcome', (m: { you?: PlayerCard }) => { if (m.you) you = m.you; show() })
+    r.onMessage('welcome', (m: { you?: PlayerCard; authError?: string }) => { if (m.you) you = m.you; authError = m.authError; if (authError) console.warn('server did not accept the sign-in:', authError); show() })
     r.onMessage('queue', (q: QueueState) => queueSig.set(q))
     r.onMessage('matched', (m: { reservation: unknown; color: Side; tc: string; opponent: PlayerCard }) => {
       queueSig.set({ state: 'idle' })

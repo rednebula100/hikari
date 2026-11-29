@@ -1066,7 +1066,7 @@ function renderBook(anim = false) {
       + '<div class="sealkey">' + (introSeals.length ? introSeals.map(s => '<span class="seal">' + s + '</span><span>' + SEAL_TEXT[s] + '</span>').join('') : '<span></span><span>조준 판서가 결과를 전부 보여 준다</span>') + '</div></div>'
       : '<div><h2>잠긴 단계</h2><p class="sub">앞 단계에서 7문제를 풀면 열립니다.</p></div>')
     + '<div class="cells">' + cells + '</div>'
-    + (!open ? '' : '<div class="detail"><div><span class="lbl">No. ' + pad(sp.id) + '' + '</span><div class="goal" style="margin-top:6px">' + goalText(sp) + '</div><div class="seals">' + seals + '</div>' + (sp.name && (r?.solved || r?.tries) ? '<div class="pname low">' + sp.name + '</div>' : sp.name ? '<div class="pname low">' + sp.name + '</div>' : '')
+    + (!open ? '' : '<div class="detail"><div><span class="lbl">No. ' + pad(sp.id) + '' + '</span>' + (sp.name ? '<div class="pname top">' + sp.name + '</div>' : '') + '<div class="goal sub">' + goalText(sp) + '</div><div class="seals">' + seals + '</div>'
     + '<div class="facts"><div><span class="lbl">' + (sp.goal.type === 'mate' ? '첫 수 후보' : '가능한 수순') + '</span><b style="color:' + heatColor(heat(sp)) + '">' + sp.total.toLocaleString() + '</b></div><div><span class="lbl">' + (sp.goal.type === 'mate' ? '강제 메이트' : '해답') + '</span><b style="color:' + heatColor(heat(sp)) + '">' + (r?.solved ? sp.solutions : '?') + '</b></div><div><span class="lbl">시도</span><b>' + (r?.tries ?? 0) + '</b></div><div><span class="lbl">난도</span><b>' + sp.score.toFixed(1) + '</b></div></div></div>'
     + '<div class="go" style="display:flex;flex-direction:column;gap:8px"><button class="btn main" id="b-go"' + (open && !isTorn(sp.id) ? '' : ' disabled') + '>' + (isTorn(sp.id) ? '내일 다시' : r?.solved ? '다시 풀기' : '풀기') + ' <span class="k">ENTER</span></button><button class="btn" id="b-back">돌아가기 <span class="k">ESC</span></button></div></div>')
     + (open ? '' : '<div class="detail" style="grid-template-columns:1fr auto"><div></div><div class="go"><button class="btn" id="b-back">돌아가기 <span class="k">ESC</span></button></div></div>')
@@ -1268,7 +1268,7 @@ function openOnline() {
     const el = document.getElementById('lb-go'); if (!el) return;
     const st = netState(), q = queueState(), p = account();
     const ready = st.s === 'online' && !!st.you.uid;
-    const key = q.state + '|' + (q.state === 'searching' ? q.range : q.state === 'error' ? q.reason : '') + '|' + ready + '|' + st.s + '|' + !!p;
+    const key = q.state + '|' + (q.state === 'searching' ? q.range : q.state === 'error' ? q.reason : '') + '|' + ready + '|' + st.s + '|' + !!p + '|' + (st.s === 'online' ? st.authError ?? '' : '');
     if (el.dataset.key === key) return;
     el.dataset.key = key;
     el.classList.toggle('bar', q.state === 'searching');
@@ -1283,6 +1283,7 @@ function openOnline() {
       laySet(true);
     } else {
       el.innerHTML = (q.state === 'error' ? '<small class="err">' + (QUEUE_WHY[q.reason] ?? q.reason) + '</small>' : '')
+        + (st.s === 'online' && p && !st.you.uid ? '<small class="err">서버가 로그인을 확인하지 못했습니다' + (st.authError ? ' (' + esc(st.authError.slice(0, 80)) + ')' : '') + '. 잠시 뒤 다시 연결합니다</small>' : '')
         + '<button class="btn main big" id="rk-go"' + (ready ? '' : ' disabled') + '>무대에 오르기</button><small>衝 규칙 / ' + rankedTc + ' 피셔 시계 / 첫 수는 25초 안에</small>';
       document.getElementById('rk-go')?.addEventListener('click', () => { sound.stamp(); queue(rankedTc); });
       laySet(false);
@@ -1330,6 +1331,17 @@ function openOnline() {
     m.textContent = i >= 0 ? '내 순위 ' + (i + 1) + '위' : rows.length ? '상위 ' + rows.length + '명' : '';
     document.querySelectorAll('#lb li[data-uid]').forEach(li => li.classList.toggle('me', !!p && (li as HTMLElement).dataset.uid === p.uid));
   };
+  // signed in here but the server sees a guest (the sign-in finished after the lobby was joined, or the server could
+  // not read the token): join again with the token, quickly the first time, then at a calmer pace
+  let lastRejoin = 0, rejoins = 0;
+  const heal = (st: NetState) => {
+    const p = account();
+    if (st.s !== 'online' || !p || st.you.uid === p.uid || !alive()) return;
+    const gap = rejoins === 0 ? 0 : st.authError ? 20_000 : 6_000;
+    if (performance.now() - lastRejoin < gap) return;
+    lastRejoin = performance.now(); rejoins++; void rejoin();
+  };
+  const netHeal = onNet(heal);
   netOff?.(); netOff = onNet(netView);
   const qOff = onQueue(goView);
   const acctOff = onAccount(p => {
@@ -1347,10 +1359,11 @@ function openOnline() {
   const tick = window.setInterval(() => {
     if (!alive()) { clearInterval(tick); return; }
     if (netState().s === 'waking') netView(netState());
+    heal(netState());
     const q = queueState(), w = document.getElementById('rk-wait'); if (q.state === 'searching' && w) w.textContent = fmtWait(serverNow() - q.since);
   }, 500);
   void netConnect();
-  const close = () => { acctOff(); qOff(); netOff?.(); netOff = null; clearInterval(laying); clearInterval(tick); lobbyToken++; };
+  const close = () => { acctOff(); qOff(); netHeal(); netOff?.(); netOff = null; clearInterval(laying); clearInterval(tick); lobbyToken++; };
   onlineClose = close;
   $('n-back').onclick = () => { close(); unqueue(); void netDisconnect(); gsap.killTweensOf(stage); stage.resetCamera(); title(true); };
 }

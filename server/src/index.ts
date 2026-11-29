@@ -6,7 +6,7 @@
 import { Server, matchMaker } from '@colyseus/core'
 import { WebSocketTransport } from '@colyseus/ws-transport'
 import { LobbyRoom, VERSION } from './lobby.ts'
-import { firebase, DEV_RANKED } from './firebase.ts'
+import { firebase, DEV_RANKED, diag, selfCheck } from './firebase.ts'
 import { MatchRoom } from './match.ts'
 // the rules engine is shared with the client — ranked games will be validated with exactly this code
 import { fromFen, legal, START } from '../../src/engine/rules.ts'
@@ -38,7 +38,7 @@ const server = new Server({
     app.get('/healthz', async (_req, res) => {
       const rooms = await matchMaker.query({ name: 'lobby' })
       res.setHeader('Cache-Control', 'no-store')
-      res.json({ ok: true, version: VERSION, uptime: Math.round((Date.now() - started) / 1000), online: rooms.reduce((n, r) => n + r.clients, 0), engine: openingMoves, firebase: firebase ? firebase.projectId : false })
+      res.json({ ok: true, version: VERSION, uptime: Math.round((Date.now() - started) / 1000), online: rooms.reduce((n, r) => n + r.clients, 0), engine: openingMoves, firebase: firebase ? firebase.projectId : false, firestore: diag.firestore, lastAuthError: diag.lastAuthError || undefined, lastAuthErrorAgo: diag.at ? Math.round((Date.now() - diag.at) / 1000) : undefined })
     })
     // people open the service URL in a browser expecting the game: send them there
     app.get('/', (_req, res) => { res.redirect(302, GAME_URL) })
@@ -48,4 +48,5 @@ const server = new Server({
 server.define('lobby', LobbyRoom)
 server.define('match', MatchRoom)
 await server.listen(PORT, '0.0.0.0')
+void selfCheck()
 console.log(`shou server ${VERSION} listening on :${PORT} (engine ok: ${openingMoves} opening moves; origins: ${ALLOWED.join(' ') || 'any'}; firebase: ${firebase ? firebase.projectId : DEV_RANKED ? 'off (RANKED_DEV: memory ratings)' : 'off'})`)

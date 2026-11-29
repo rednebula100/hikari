@@ -26,24 +26,38 @@ export interface Player extends Rating { uid: string | null; name: string; guest
 const guestPlayer = (): Player => ({ uid: null, name: '손님', guest: true, games: 0, ...NEW_PLAYER })
 const memory = new Map<string, Rating & { games: number }>() // dev ratings when Firestore is not configured
 
-/** Turns a client's ID token into a player. Missing/invalid token → anonymous guest (never throws). */
-export async function playerFrom(token: unknown, devName?: string): Promise<Player> {
+/** Why the last token was not accepted, or a Firestore failure (shown on /healthz and sent to that client). */
+export const diag = { firestore: 'unchecked' as string, lastAuthError: '' as string, at: 0 }
+/** One read at start-up: a broken service-account key fails here (token checks alone would still pass). */
+export async function selfCheck() {
+  if (!firebase) { diag.firestore = 'off'; return }
+  try { await firebase.db.collection('users').limit(1).get(); diag.firestore = 'ok' }
+  catch (e) { diag.firestore = 'error: ' + errText(e); console.error('Firestore self-check failed:', e) }
+}
+const errText = (e: unknown) => { const x = e as { code?: string; message?: string }; return (x.code ? x.code + ' ' : '') + String(x.message ?? e).slice(0, 160) }
+
+/** Turns a client's ID token into a player. Missing/invalid token → anonymous guest (never throws).
+ *  A verified token whose profile cannot be read still plays (with a new rating) instead of silently becoming a guest. */
+export async function playerFrom(token: unknown, devName?: string): Promise<Player & { authError?: string }> {
   if (!firebase) {
     if (!DEV_RANKED || typeof devName !== 'string' || !devName) return guestPlayer()
     const uid = 'dev-' + devName.replace(/[^\w가-힣]/g, '').slice(0, 12), r = memory.get(uid) ?? { ...NEW_PLAYER, games: 0 }
     return { uid, name: devName.slice(0, 16), guest: false, ...r }
   }
   if (typeof token !== 'string' || !token) return guestPlayer()
+  let t: Awaited<ReturnType<typeof firebase.auth.verifyIdToken>>
+  try { t = await firebase.auth.verifyIdToken(token) }
+  catch (e) {
+    const why = 'token: ' + errText(e); diag.lastAuthError = why; diag.at = Date.now(); console.error('verifyIdToken failed:', e)
+    return { ...guestPlayer(), authError: why }
+  }
+  const base = { uid: t.uid, guest: t.firebase.sign_in_provider === 'anonymous' }
   try {
-    const t = await firebase.auth.verifyIdToken(token)
-    const snap = await firebase.db.doc('users/' + t.uid).get()
-    const d = snap.data() ?? {}
-    return {
-      uid: t.uid, name: (d.name as string | undefined) ?? '이름 없음', guest: t.firebase.sign_in_provider === 'anonymous',
-      rating: d.rating ?? NEW_PLAYER.rating, rd: d.rd ?? NEW_PLAYER.rd, vol: d.vol ?? NEW_PLAYER.vol, games: d.games ?? 0,
-    }
-  } catch {
-    return guestPlayer()
+    const d = (await firebase.db.doc('users/' + t.uid).get()).data() ?? {}
+    return { ...base, name: (d.name as string | undefined) ?? '이름 없음', rating: d.rating ?? NEW_PLAYER.rating, rd: d.rd ?? NEW_PLAYER.rd, vol: d.vol ?? NEW_PLAYER.vol, games: d.games ?? 0 }
+  } catch (e) {
+    const why = 'profile: ' + errText(e); diag.lastAuthError = why; diag.at = Date.now(); console.error('profile read failed for', t.uid, e)
+    return { ...base, name: '이름 없음', ...NEW_PLAYER, games: 0, authError: why }
   }
 }
 

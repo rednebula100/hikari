@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { TIME_CONTROLS } from './clock.ts'
 import { DEV_RANKED, playerFrom, type Player } from './firebase.ts'
 
-export const VERSION = '0.9.0'
+export const VERSION = '1.2.0'
 
 /** Allowed rating gap after waiting `ms` (both players must be inside each other's window). */
 export const window_ = (ms: number) => (ms >= 45_000 ? Infinity : 150 + 75 * Math.floor(ms / 5_000))
@@ -48,7 +48,7 @@ export class LobbyRoom extends Room {
   onJoin(client: Client, _options?: unknown, player?: Player) {
     const p = player ?? (client.auth as Player)
     this.players.set(client.sessionId, p)
-    client.send('welcome', { version: VERSION, server: Date.now(), ranked: true, you: this.publicOf(p), dev: DEV_RANKED })
+    client.send('welcome', { version: VERSION, server: Date.now(), ranked: true, you: this.publicOf(p), dev: DEV_RANKED, authError: (p as Player & { authError?: string }).authError })
     this.announce()
   }
 
