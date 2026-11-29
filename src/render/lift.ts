@@ -81,6 +81,7 @@ export class Lift {
   private screwAt: [number, number][] = [];
   private segs = 0;
   private doors: T.Mesh[] = [];
+  private lid!: T.Mesh;
   private top: number;
   private lastTick = 0;
   onTooth: (speed: number) => void = () => {};
@@ -128,9 +129,17 @@ export class Lift {
       const g = new T.ExtrudeGeometry(s, { depth: .3, bevelEnabled: false, curveSegments: 48 }), pa = g.attributes.position, uv = g.attributes.uv;
       for (let i = 0; i < pa.count; i++) uv.setXY(i, (pa.getX(i) + 30) / 60, (pa.getY(i) + 30) / 60); // the table's own grain
       g.translate(0, 0, -.3);
-      const leaf = new T.Mesh(g, slabMat); leaf.rotation.x = -Math.PI / 2; leaf.position.y = top - .002; leaf.receiveShadow = true; leaf.castShadow = true;
+      const leaf = new T.Mesh(g, slabMat); leaf.rotation.x = -Math.PI / 2; leaf.position.y = top - .002; leaf.receiveShadow = true; leaf.visible = false;
       leaf.userData.side = side; this.doors.push(leaf); this.group.add(leaf);
     }
+    // closed, the floor is one piece: the ring between the platform and the opening, cut from the table's own grain,
+    // so no seam shows (the two leaves only appear once it starts to open)
+    const lid = new T.Shape(); lid.absarc(0, 0, OPENING + .01, 0, Math.PI * 2, false);
+    const notch = new T.Path(); notch.moveTo(-P, -P); notch.lineTo(-P, P); notch.lineTo(P, P); notch.lineTo(P, -P); notch.closePath(); lid.holes.push(notch);
+    const lg = new T.ShapeGeometry(lid, 96), lp = lg.attributes.position, luv = lg.attributes.uv;
+    for (let i = 0; i < lp.count; i++) luv.setXY(i, (lp.getX(i) + 30) / 60, (lp.getY(i) + 30) / 60);
+    this.lid = new T.Mesh(lg, slabMat); this.lid.rotation.x = -Math.PI / 2; this.lid.position.y = top - .002; this.lid.receiveShadow = true;
+    this.group.add(this.lid);
 
     // ── plan: the ring and its pinions, just under the floor ────────────────────────────────────────
     const plan = new T.Group(); plan.rotation.x = -Math.PI / 2; plan.position.y = top - .72; this.hall.add(plan);
@@ -201,7 +210,10 @@ export class Lift {
     }
 
     // ── the platform: the table's square of walnut on an oxidised frame, nuts on the four screws ───────
-    const slab = new T.Mesh(new T.BoxGeometry(2 * P - .02, .5, 2 * P - .02), slabMat);
+    // its top carries the table's own grain at the same coordinates, so at rest the square does not show either
+    const sg = new T.BoxGeometry(2 * P, .5, 2 * P), sp = sg.attributes.position, suv = sg.attributes.uv, sn = sg.attributes.normal;
+    for (let i = 0; i < sp.count; i++) if (sn.getY(i) > .5) suv.setXY(i, (sp.getX(i) + 30) / 60, (-sp.getZ(i) + 30) / 60);
+    const slab = new T.Mesh(sg, slabMat);
     slab.position.y = -.25 - .003; slab.castShadow = slab.receiveShadow = true; this.slabMesh = slab;
     const frame = new T.Mesh(new T.BoxGeometry(2 * P, .6, 2 * P), iron); frame.position.y = -.8;
     this.carrier.add(slab, frame);
@@ -231,6 +243,7 @@ export class Lift {
     const u = Math.min(1, Math.max(0, (-h - .3) / 1.8)), drop = Math.min(1, u / .12), slide = Math.max(0, (u - .12) / .88);
     const ease = slide * slide * (3 - 2 * slide);
     for (const d of this.doors) { d.position.x = d.userData.side * ease * (OPENING + .4); d.position.y = this.top - .002 - .07 * drop; }
+    const open = u > 0; this.lid.visible = !open; for (const d of this.doors) d.visible = open;
     const phi = -2 * Math.PI * (h / S) / MACHINE.screw.lead, deg = Math.PI / 180;
     for (const { obj, p } of this.turners) obj.rotation.z = p.base * deg + p.ratio * phi;
     const m = new T.Matrix4(), q = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), phi), one = new T.Vector3(1, 1, 1), at = new T.Vector3();
@@ -245,7 +258,7 @@ export class Lift {
     if (tick !== this.lastTick) { this.lastTick = tick; this.onTooth(Math.abs(h - prev)); }
   }
   private slabMesh!: T.Mesh;
-  slab(mat: T.Material) { if (this.slabMesh) this.slabMesh.material = mat; for (const d of this.doors) d.material = mat; }
+  slab(mat: T.Material) { if (this.slabMesh) this.slabMesh.material = mat; for (const d of this.doors) d.material = mat; if (this.lid) this.lid.material = mat; }
   /** Hall lamps on (0..1). */
   glow(u: number) {
     for (const l of this.lights) l.intensity = 30 * u * l.userData.k;

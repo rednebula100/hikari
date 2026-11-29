@@ -2,7 +2,7 @@
 //   npx tsx test/bot.ts http://127.0.0.1:2599 3+2
 // Queues once, plays random legal moves after ~1.5 s, offers nothing, accepts nothing.
 import { Client } from '../../node_modules/@colyseus/sdk/build/index.mjs'
-import { START, fromFen, legal, make, type Side } from '../../src/engine/rules.ts'
+import { START_CLASH as START, fromFen, legal, make, type Side } from '../../src/engine/rules.ts'
 
 const url = process.argv[2] ?? 'http://127.0.0.1:2599', tc = process.argv[3] ?? '3+2', delay = Number(process.argv[4] ?? 1500), name = process.argv[5] ?? '봇'
 const client = new Client(url)

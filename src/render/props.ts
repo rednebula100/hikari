@@ -27,3 +27,12 @@ export async function loadPhone(): Promise<T.Object3D> {
   });
   return g.scene;
 }
+
+/** The valve steam engine (a model engineer's engine, from an STL: its parts were given iron, brass and steel in
+ *  tools/assets/export-steam.py). Its flywheel turns about its own axis (the FLY node; the axis is local z). */
+export async function loadSteam(): Promise<{ obj: T.Object3D; fly: T.Object3D | null }> {
+  const g = await loader.parseAsync(await openSealed(import.meta.env.BASE_URL + 'models/steam.bin'), '');
+  g.scene.traverse(o => { const m = o as T.Mesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true; for (const mat of ([] as T.Material[]).concat(m.material)) (mat as T.MeshStandardMaterial).envMapIntensity = 1.1; } });
+  return { obj: g.scene, fly: g.scene.getObjectByName('FLY') ?? null };
+}
+

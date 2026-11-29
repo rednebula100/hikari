@@ -3,7 +3,7 @@
 // Two families:
 //  • target problems: no kings, Black's pieces are frozen targets, White moves `depth` times in a row (billiards).
 //  • mate problems:   real 衝 rules with kings; Black answers with the best defence.
-import { fromFen, kingSq, kingThreatened, legal, make, name, parse, pseudo, type Move, type Outcome, type Pos } from '../engine/rules.ts'
+import { fromFen, kingSq, kingThreatened, legal, make, name, parse, pseudo, file, rank, sq, type Kind, type Move, type Outcome, type Pos } from '../engine/rules.ts'
 
 export type Seal = '半' | '速' | '盲' | '二' | '宣' | '敵' | '三' | '一'
 export type Goal =
@@ -106,6 +106,33 @@ export function playTarget(fen: string, g: Goal, moves: string[]): { ok: boolean
   }
   return { ok: achieved(start, g, t), legal: true, outs }
 }
+/** A declared move: from, to and (for a bishop's cushion shot) the rim square where it bends. */
+export type Decl = { from: number; to: number; via?: number }
+/** The routes a piece of this kind has from one square to another on an empty board (a bishop: straight, and one bend at a rim). */
+export function declRoutes(from: number, to: number, k: Kind): Decl[] {
+  const f0 = file(from), r0 = rank(from), f1 = file(to), r1 = rank(to), df = f1 - f0, dr = r1 - r0, out: Decl[] = []
+  const diag = Math.abs(df) === Math.abs(dr) && df !== 0, line = (df === 0) !== (dr === 0)
+  if (k === 'n') return (Math.abs(df) * Math.abs(dr) === 2) ? [{ from, to }] : []
+  if (k === 'k') return Math.max(Math.abs(df), Math.abs(dr)) === 1 ? [{ from, to }] : []
+  if (k === 'p') return df === 0 && dr > 0 && dr <= (r0 === 1 ? 2 : 1) ? [{ from, to }] : Math.abs(df) === 1 && dr === 1 ? [{ from, to }] : []
+  if (k === 'r') return line ? [{ from, to }] : []
+  if (k === 'q') return line || diag ? [{ from, to }] : []
+  if (diag) out.push({ from, to })
+  // cushion: mirror the target in a rim; the straight diagonal to the mirror crosses the rim at the bend
+  for (const [axis, edge] of [['f', 0], ['f', 7], ['r', 0], ['r', 7]] as const) {
+    const mf = axis === 'f' ? 2 * edge - f1 : f1, mr = axis === 'r' ? 2 * edge - r1 : r1
+    const a = mf - f0, c = mr - r0
+    if (Math.abs(a) !== Math.abs(c) || a === 0) continue
+    const t = Math.abs(axis === 'f' ? edge - f0 : edge - r0); // steps to the rim
+    if (t === 0 || t >= Math.abs(a)) continue; // no bend at the start, and the bend lies before the target
+    const vf = f0 + Math.sign(a) * t, vr = r0 + Math.sign(c) * t
+    if (vf < 0 || vf > 7 || vr < 0 || vr > 7) continue
+    if ((vf === 0 || vf === 7) && (vr === 0 || vr === 7)) continue; // never in a corner
+    out.push({ from, to, via: sq(vf, vr) })
+  }
+  return out
+}
+
 export function findMove(ms: Move[], u: string): Move | undefined {
   const from = parse(u.slice(0, 2)), to = parse(u.slice(2, 4)), promo = u[4]
   return ms.find(m => m.from === from && m.to === to && (!m.promo || m.promo === (promo ?? 'q')))

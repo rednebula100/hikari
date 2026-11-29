@@ -97,3 +97,37 @@ test('衝 move counts match chess for the first two plies', () => {
   const p = fromFen(START)
   assert.equal(perft(p, 2, 'clash'), 400)
 })
+
+test('home walls: a king driven into its whole wall is turned back, the wall cracks, then breaks, then the king falls', async () => {
+  const { fromFen, legal, make, kingSq, toFen, name, WALL_CRACK } = await import('../src/engine/rules.ts')
+  // the black king on e8, a white queen far down the e-file: the run is long and the blow heavy
+  let p = fromFen('4k3/8/8/8/8/8/8/K3Q3 w - - 0 1 #2222222222222222')
+  assert.equal(toFen(p).endsWith(' #2222222222222222'), true)
+  const hit = () => legal(p, 'clash').find(m => name(m.from) === 'e1' && name(m.to) === 'e8')!
+  let r = make(p, hit(), 'clash')
+  assert.ok(kingSq(r.pos, 'b') >= 0, 'the whole wall holds the king on the board')
+  assert.ok(r.out.walls?.length && r.out.walls[0].p >= WALL_CRACK, 'the wall takes the blow')
+  assert.ok(r.pos.walls![12] < 2, 'the e8 segment is damaged')
+  // without walls the same blow throws the king off
+  const bare = fromFen('4k3/8/8/8/8/8/8/K3Q3 w - - 0 1')
+  const r0 = make(bare, legal(bare, 'clash').find(m => name(m.from) === 'e1' && name(m.to) === 'e8')!, 'clash')
+  assert.equal(kingSq(r0.pos, 'b'), -1)
+  // a broken segment lets the king fall
+  p = fromFen('4k3/8/8/8/8/8/8/K3Q3 w - - 0 1 #2222222222220222')
+  r = make(p, hit(), 'clash')
+  assert.equal(kingSq(r.pos, 'b'), -1)
+})
+
+test('home walls: after 1.e4, no black reply allows an immediate queen check (it was 19 of 20 without walls)', async () => {
+  const { fromFen, legal, make, inCheck, name, START_CLASH } = await import('../src/engine/rules.ts')
+  let p = fromFen(START_CLASH)
+  p = make(p, legal(p, 'clash').find(m => name(m.from) === 'e2' && name(m.to) === 'e4')!, 'clash').pos
+  for (const b of legal(p, 'clash')) { const q = make(p, b, 'clash').pos; assert.ok(!legal(q, 'clash').some(m => m.kind === 'q' && inCheck(make(q, m, 'clash').pos, 'clash')), name(b.from) + name(b.to)) }
+})
+
+test('home walls fall with the outer ring', async () => {
+  const { fromFen, legal, make } = await import('../src/engine/rules.ts')
+  const p = fromFen('4k3/8/8/3K4/8/8/8/8 b - - 0 30 #2222222222222222')
+  const r = make(p, legal(p, 'clash').find(m => m.kind === 'k')!, 'clash')
+  assert.deepEqual(r.pos.walls, Array(16).fill(0))
+})

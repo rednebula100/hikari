@@ -1,7 +1,7 @@
 // A ranked 衝 game. The server owns the position, the clock and the result; clients only propose moves.
 // Both seats are reserved by the lobby's matchmaker; a client proves its seat with the secret `seat` key.
 import { Room, type Client } from '@colyseus/core'
-import { START, fromFen, legal, make, status, toFen, type Move, type Pos, type Side } from '../../src/engine/rules.ts'
+import { START_CLASH, fromFen, legal, make, status, toFen, type Move, type Pos, type Side } from '../../src/engine/rules.ts'
 import { ChessClock, TIME_CONTROLS } from './clock.ts'
 import { recordAbort, recordGame, type Player, type RatingChange, type Result } from './firebase.ts'
 import { humanDelay, think } from './bot.ts'
@@ -20,7 +20,7 @@ export class MatchRoom extends Room {
   maxClients = 2
   autoDispose = true
   private o!: MatchOptions
-  private pos: Pos = fromFen(START)
+  private pos: Pos = fromFen(START_CLASH) // home walls whole (v1.4)
   private history: string[] = []
   private moves: string[] = []
   private chess!: ChessClock

@@ -10,9 +10,9 @@ const run = (fen: string, from: string, to: string) => {
   return detect(p, make(p, m, 'clash').out, p.turn, newTally())
 }
 
-test('53 entries with unique ids and numbers', () => {
-  assert.equal(ENTRIES.length, 53)
-  assert.equal(new Set(ENTRIES.map(e => e.id)).size, 53)
+test('55 entries with unique ids and numbers', () => {
+  assert.equal(ENTRIES.length, 55)
+  assert.equal(new Set(ENTRIES.map(e => e.id)).size, 55)
 })
 test('Newton cradle: rook into two rooks', () => {
   const h = run('7k/8/8/8/8/8/7K/R4rr1 w - - 0 1', 'a1', 'f1')

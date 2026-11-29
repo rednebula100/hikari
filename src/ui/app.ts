@@ -1,7 +1,7 @@
 import './style.css';
 import { Stage, X, Z, type Quality } from '../render/stage';
 import { sketch } from '../render/aim';
-import { fromFen, toFen, legal, make, status, inCheck, kingSq, pseudo, other, name, parse, START, file, rank, cheb, MASS, pliesToCollapse, ringOf, type Pos, type Move, type Mode, type Kind, type Side, type Outcome } from '../engine/rules';
+import { fromFen, toFen, legal, make, status, inCheck, kingSq, pseudo, other, name, parse, START, START_CLASH, file, rank, sq, cheb, MASS, pliesToCollapse, ringOf, type Pos, type Move, type Mode, type Kind, type Side, type Outcome } from '../engine/rules';
 import { choose, rng, LEVEL_NAME, type Level } from '../engine/ai';
 import { EXPERIMENTS } from '../engine/lessons';
 import { sightings, belief, intentions, resolve, apply } from '../engine/fog';
@@ -11,6 +11,8 @@ import { store, loadSettings, saveSettings, loadBook, saveBook, loadCodex, saveC
 import { gsap, toast, reveal, openPanel, stamp, discovery, scramble, riders } from './fx';
 import { Loader } from './loader';
 import { Cradle } from './cradle';
+import { dial, devPanel, devOn, type DevHooks } from './dev';
+import { SERVER_URL } from '../online/net';
 import { WORLDS, TIER_WORLD, type WorldId } from '../render/worlds';
 import { DEFAULT_LOOK, NAMES, PART_NAMES, FACTORY, type Look, type Part, type MatSpec } from '../render/looks';
 import { colorPicker } from './picker';
@@ -25,7 +27,7 @@ import { accountsConfigured, onAccount, account, signInGoogle, signOut as accoun
 import { configured as netConfigured, connect as netConnect, disconnect as netDisconnect, onNet, netState, onQueue, queueState, queue, unqueue, serverNow, onMatched, resumable, resume, type MatchEvents, type NetState, type QueueState, type Match, type MatchSync, type Moved, type MatchEnd, type ClockSnap } from '../online/net';
 import { intro } from './intro';
 import { ENTRIES, GROUPS, RARITY, byId, detect, newTally, type GameTally } from '../content/codex';
-import { targetMoves, targetStep, emptyTally, addTally, achieved, findMove, mated, defend, uci, type Puzzle, type Seal, type Tally } from '../content/puzzle';
+import { targetMoves, targetStep, emptyTally, addTally, achieved, findMove, declRoutes, type Decl, mated, defend, uci, type Puzzle, type Seal, type Tally } from '../content/puzzle';
 import BOOK from '../content/puzzles.json';
 
 const PUZZLES = BOOK as Puzzle[];
@@ -141,6 +143,8 @@ let busy = false, selected = -1, aimOn = settings.aim, moveNo = 0;
 let board: string[] = [];
 let random = rng(1);
 let exp = 0, expPhase: 'controls' | 'predict' | 'do' | 'explain' = 'predict', guess = -1;
+// v1.4 rewrote the problem book: records keyed by problem number would point at other problems, so they start over
+if (store.get('v1:bookver') !== '1.4') { store.del('v1:book'); store.set('v1:bookver', '1.4'); }
 let book: Progress = loadBook();
 let codex: CodexState = loadCodex();
 let tally: GameTally = newTally();
@@ -258,7 +262,11 @@ stage.onFlick = () => {
   clearTimeout(flickTimer);
   flickTimer = window.setTimeout(function check() {
     if (screen !== 'title' || !stage.flickMode) return;
-    if (stage.boardEmpty()) { toast('판을 다시 세웁니다'); stage.sync(fromFen(DEMO)); }
+    if (stage.boardEmpty()) {
+      // the fallen crumble where they lie, then a new set rains onto the board as at the start of a game
+      stage.crumbleAll();
+      window.setTimeout(() => { if (screen !== 'title' || !stage.flickMode) return; stage.sync(fromFen(DEMO)); void stage.dropIn(150); }, 1500);
+    }
     else flickTimer = window.setTimeout(check, 2500);
   }, 4000);
 };
@@ -293,7 +301,7 @@ function showTitleMenu(instant: boolean) {
   const found = Object.keys(codex).length;
   $('screen').innerHTML = '<div class="title2">'
     + '<div class="mark' + (spins() >= 10 ? ' grad' : '') + '" id="t-mark">衝</div>'
-    + '<div class="motto">잡지 마라. 부딪쳐라.</div><div class="idx" id="t-idx">'
+    + '<div class="motto">모든 수에는 무게가 있다.</div><div class="idx" id="t-idx">'
     + row('t-start', '01', '대국', ({ clash: '衝', light: '光', classic: '클래식', flick: '彈 알까기' }[variant]) + ' / ' + LEVEL_NAME[level], 'main')
     + row('t-book', '02', '당구 문제', solvedCount() + ' / ' + PUZZLES.length + ' 풀이')
     + row('t-codex', '03', '현상 도감', found + ' / ' + ENTRIES.length + ' 발견')
@@ -303,7 +311,7 @@ function showTitleMenu(instant: boolean) {
     + row('t-online', '07', '온라인', netConfigured() ? '랭킹전 / 순위표' : '서버 미설정')
     + row('t-set', '08', '설정', '')
     + '</div></div>'
-    + '<div class="foot l"><span class="lbl">Red Nebula / v1.3</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
+    + '<div class="foot l"><span class="lbl">Red Nebula / v1.4</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
   $('t-start').onclick = () => { sound.unlock(); if (tutorialDone()) matchSetup(); else { toast('처음이시군요. 실험 노트부터 시작합니다'); controls(); } };
   $('t-book').onclick = () => { sound.unlock(); openBook(); };
   $('t-codex').onclick = () => { sound.unlock(); openCodex(); };
@@ -446,7 +454,7 @@ function newGame() {
   if (variantBeforeLesson) { variant = variantBeforeLesson; variantBeforeLesson = undefined; }
   mode = variant === 'classic' ? 'classic' : 'clash';
   screen = 'play'; random = rng((Math.random() * 2 ** 31) >>> 0); puz = null;
-  resetBoard(START);
+  resetBoard(variant === 'classic' ? START : START_CLASH); // 衝 and 光 start with their home walls whole
   clearScreen(); $('note').hidden = true; $('hud').hidden = false; hudFor('play');
   stage.resetCamera(); stage.aimZ = -.7; stage.aimX = 0; stage.lampFlicker(true); stage.setLamp(2700); sound.setPitch(0); sound.ambience(true);
   pyramid = false; $('btn-pyr').hidden = variant !== 'light'; $('btn-pyr').classList.remove('on'); stage.setPyramid(false, 0, new Map());
@@ -470,12 +478,29 @@ function drawMarks() {
   const c = stage.chalk;
   if (puz.goal.type === 'target' && pz.moves.length === 0) for (const s of puz.goal.squares) c.circle([X(s), Z(s)], .46, { color: '#ff8f7a', dur: 0, alpha: .85 });
   pz.declared.forEach((u, i) => {
-    const a = parse(u.slice(0, 2)), b = parse(u.slice(2, 4));
-    c.arrow([X(a), Z(a)], [X(b), Z(b)], { color: '#ffd59a', dur: 0, alpha: .9 });
-    c.text('①②③'[i], [(X(a) + X(b)) / 2 + .3, (Z(a) + Z(b)) / 2], { size: .42, color: '#ffd59a', dur: 0 });
+    const d = parseDecl(u), pts = declPts(d), mid = pts.length === 3 ? pts[1] : [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2] as [number, number];
+    c.route(pts, { color: '#ffd59a', dur: 0, alpha: .9, head: .22 });
+    c.text('①②③'[i], [mid[0] + .3, mid[1]], { size: .42, color: '#ffd59a', dur: 0 });
   });
-  if (pz.from >= 0) c.circle([X(pz.from), Z(pz.from)], .44, { color: '#ffd59a', dur: 0 });
+  if (pz.from >= 0) {
+    c.circle([X(pz.from), Z(pz.from)], .44, { color: '#ffd59a', dur: 0 });
+    // how this piece moves: every square it could reach on an empty board (later moves are planned blind, so blockers are not shown)
+    const k = pos.board[pz.from]?.kind;
+    if (k && !declRoute) for (const t of declTargets(pz.from, k)) c.circle([X(t), Z(t)], .1, { color: '#ffd59a', dur: 0, alpha: .55 });
+  }
+  if (declRoute) {
+    for (const r of declRoute.list) if (r !== declRoute.list[declRoute.i]) { c.route(declPts(r), { dash: .1, alpha: .32, color: '#9fd8ff', dur: 0 }); if (r.via !== undefined) c.circle([X(r.via), Z(r.via)], .3, { dur: 0, alpha: .55, color: '#9fd8ff', dash: .07 }); }
+    c.route(declPts(declRoute.list[declRoute.i]), { color: '#ffd59a', dur: 0, alpha: .9, dash: .12 });
+    c.circle([X(declRoute.list[declRoute.i].to), Z(declRoute.list[declRoute.i].to)], .42, { color: '#ffd59a', dur: 0 });
+  }
 }
+/** A declared move: from, to and (for a bishop's cushion shot) the rim square where it bends. Written e1b4 or e1b4@a5. */
+const parseDecl = (u: string): Decl => ({ from: parse(u.slice(0, 2)), to: parse(u.slice(2, 4)), ...(u.includes('@') ? { via: parse(u.split('@')[1]) } : {}) });
+const declStr = (d: Decl) => name(d.from) + name(d.to) + (d.via !== undefined ? '@' + name(d.via) : '');
+const declPts = (d: Decl): [number, number][] => d.via !== undefined ? [[X(d.from), Z(d.from)], [X(d.via), Z(d.via)], [X(d.to), Z(d.to)]] : [[X(d.from), Z(d.from)], [X(d.to), Z(d.to)]];
+function declTargets(from: number, k: Kind) { const t: number[] = []; for (let s2 = 0; s2 < 64; s2++) if (s2 !== from && declRoutes(from, s2, k).length) t.push(s2); return t; }
+/** A bishop with more than one way to its square: the routes on offer while the player chooses. */
+let declRoute: { list: Decl[]; i: number } | null = null;
 function drawSelection() {
   const c = stage.chalk; c.clearNow(); drawMarks(); pending = null; routes = []; hoverRing = -1;
   if (selected < 0) return;
@@ -971,6 +996,7 @@ const declaring = () => !!puz && puz.seals.includes('宣') && !busy;
 let seenSeals: string[] = (() => { try { return JSON.parse(store.get('v1:seals') || '[]'); } catch { return []; } })();
 
 async function openPuzzle(p: Puzzle) {
+  window.setTimeout(() => { if (devOn() && store.get('v1:dev:auto') === '1' && puz === p) showAnswer(); }, 2600);
   if (isTorn(p.id)) { toast('찢어진 문제지입니다. 내일 다시 열립니다'); return; }
   puz = p; screen = 'puzzle'; variant = variantBeforeLesson ?? variant; variantBeforeLesson = undefined; mode = 'clash';
   clearScreen(); $('note').hidden = true; $('hud').hidden = false; hudFor('puzzle');
@@ -993,7 +1019,7 @@ async function openPuzzle(p: Puzzle) {
 function resetPuzzle() {
   if (!puz) return;
   resetBoard(puz.fen);
-  pz.start = pos; pz.tally = emptyTally(); pz.moves = []; pz.declared = []; pz.from = -1;
+  pz.start = pos; pz.tally = emptyTally(); pz.moves = []; pz.declared = []; pz.from = -1; declRoute = null;
   setStatus(stepText(), false, 'No. ' + pad(puz.id));
   renderTape(); drawSelection();
 }
@@ -1011,25 +1037,39 @@ function renderTape() {
   t.hidden = false;
   t.innerHTML = '<button class="clr" id="tp-clr" title="지우기">⌫</button>' + Array.from({ length: puz.depth }, (_, i) => {
     const u = pz.declared[i];
-    return '<div class="slot' + (i === pz.declared.length ? ' cur' : '') + '"><span class="lbl">선언 ' + (i + 1) + '</span><b>' + (u ? u.slice(0, 2) + '→' + u.slice(2, 4) : '. ') + '</b></div>';
+    return '<div class="slot' + (i === pz.declared.length ? ' cur' : '') + '"><span class="lbl">선언 ' + (i + 1) + '</span><b>' + (u ? u.slice(0, 2) + '→' + u.slice(2, 4) + (u.includes('@') ? ' (' + u.split('@')[1] + ' 쿠션)' : '') : '. ') + '</b></div>';
   }).join('') + '<button class="go" id="tp-go"' + (pz.declared.length < puz.depth ? ' disabled' : '') + '>실행 ▶</button>';
-  $('tp-clr').onclick = () => { pz.declared.pop(); pz.from = -1; renderTape(); drawSelection(); };
+  $('tp-clr').onclick = () => { pz.declared.pop(); pz.from = -1; declRoute = null; renderTape(); drawSelection(); };
   $('tp-go').onclick = () => void runDeclared();
 }
 function declareClick(sq: number, button: number) {
   if (!puz || busy) return;
-  if (button === 2 || sq < 0) { if (pz.from >= 0) pz.from = -1; else pz.declared.pop(); renderTape(); drawSelection(); return; }
+  if (button === 2 || sq < 0) { if (declRoute) declRoute = null; else if (pz.from >= 0) pz.from = -1; else pz.declared.pop(); renderTape(); drawSelection(); return; }
   if (pz.declared.length >= puz.depth) return;
-  if (pz.from < 0) { pz.from = sq; sound.tick(); drawSelection(); return; }
+  if (declRoute) {
+    const cur = declRoute.list[declRoute.i];
+    const alt = declRoute.list.findIndex(r => r.via === sq); // a faint route's bend: take that route
+    if (alt >= 0 && alt !== declRoute.i) { declRoute.i = alt; sound.chalk(90); drawSelection(); return; }
+    if (sq === cur.to) { pz.declared.push(declStr(cur)); declRoute = null; pz.from = -1; sound.chalk(160); renderTape(); drawSelection(); return; }
+    declRoute = null; drawSelection(); return;
+  }
+  if (pz.from < 0) { if (!pos.board[sq] || pos.board[sq]!.side !== 'w') { toast('백 기물을 먼저 고르세요'); return; } pz.from = sq; sound.tick(); drawSelection(); return; }
   if (sq === pz.from) { pz.from = -1; drawSelection(); return; }
-  pz.declared.push(name(pz.from) + name(sq)); pz.from = -1; sound.chalk(160);
+  if (pos.board[sq]?.side === 'w' && !declRoutes(pz.from, sq, pos.board[pz.from]!.kind).length) { pz.from = sq; sound.tick(); drawSelection(); return; } // another of my pieces: pick that one instead
+  const list = declRoutes(pz.from, sq, pos.board[pz.from]!.kind);
+  if (!list.length) { toast('이 기물은 그 칸으로 갈 수 없습니다'); return; }
+  if (list.length > 1) { declRoute = { list, i: 0 }; sound.chalk(90); drawSelection(); if (!routesTaught) { routesTaught = true; toast('길이 여러 갈래입니다. 흐린 길의 꺾이는 칸을 누르거나 Tab, 휠로 고르고, 도착 칸을 한 번 더 누르면 선언합니다', 4600); } return; }
+  pz.declared.push(declStr(list[0])); pz.from = -1; sound.chalk(160);
   renderTape(); drawSelection();
 }
+function cycleDecl(step: number) { if (!declRoute) return; declRoute.i = (declRoute.i + step + declRoute.list.length) % declRoute.list.length; sound.chalk(90); drawSelection(); }
 async function runDeclared() {
   if (!puz || busy || pz.declared.length < puz.depth) return;
   busy = true; $('tape').hidden = true; stage.chalk.erase(220);
   for (let i = 0; i < pz.declared.length; i++) {
-    const m = findMove(targetMoves(pos), pz.declared[i]);
+    const d = parseDecl(pz.declared[i]), ms = targetMoves(pos).filter(x => x.from === d.from && x.to === d.to && (!x.promo || x.promo === 'q'));
+    // the declared route, exactly: a straight declaration never turns into a cushion shot, and a bend must be the declared one
+    const m = ms.find(x => x.via === d.via);
     if (!m) { toast(['첫', '두', '세'][i] + ' 번째 수를 둘 수 없습니다. ' + pz.declared[i].slice(0, 2) + '에 움직일 수 있는 백 기물이 없거나 길이 막혔습니다', 3200); return failPuzzle(); }
     const done = await stepPuzzle(m);
     if (done) return;
@@ -1190,6 +1230,8 @@ function renderCodex(anim = false) {
   const e = byId.get(codexSel)!, c = codex[e.id];
   const d = c ? new Date(c.t) : null, two = (n: number) => String(n).padStart(2, '0');
   const date = d ? d.getFullYear() + '.' + two(d.getMonth() + 1) + '.' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()) : '. ';
+  // picking an entry redraws the panel: keep the list where it was scrolled to (it used to jump back to the top)
+  const scrolled = anim ? [] : [...document.querySelectorAll<HTMLElement>('#screen .plates, #screen .pb')].map(el => el.scrollTop);
   $('screen').className = 'dim left';
   $('screen').innerHTML = '<div class="panel shell"><div class="ph"><span class="lbl">현상 도감</span><span class="lbl">' + found + ' / ' + ENTRIES.length + ' 발견</span></div>'
     + '<div class="groups"><button data-g="-1" class="' + (codexGroup < 0 ? 'on' : '') + '">전체</button>' + GROUPS.map((g, i) => '<button data-g="' + i + '" class="' + (i === codexGroup ? 'on' : '') + '">' + g + ' <span class="lbl">' + ENTRIES.filter(x => x.group === i && codex[x.id]).length + '/' + ENTRIES.filter(x => x.group === i).length + '</span></button>').join('') + '</div>'
@@ -1199,6 +1241,7 @@ function renderCodex(anim = false) {
     + '<div class="facts"><div><span class="lbl">첫 관측</span><b>' + date + '</b></div><div><span class="lbl">관측 횟수</span><b>' + (c?.n ?? 0) + '</b></div><div><span class="lbl">장소</span><b>' + (c?.where || '. ') + '</b></div></div>'
     + '<div style="margin-top:16px"><span class="lbl">도감 완성도 ' + Math.round(100 * found / ENTRIES.length) + '%</span><div class="meter"><i style="width:' + (100 * found / ENTRIES.length) + '%"></i></div></div>'
     + '<div style="margin-top:16px"><button class="btn" id="cx-back">돌아가기 <span class="k">ESC</span></button></div></div></div></div></div>';
+  document.querySelectorAll<HTMLElement>('#screen .plates, #screen .pb').forEach((el, i) => { if (scrolled[i]) el.scrollTop = scrolled[i]; });
   if (anim) { openPanel($('screen').firstElementChild!); gsap.fromTo('.plate', { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: .25, stagger: .012, ease: 'expo.out', clearProps: 'transform' }); }
   document.querySelectorAll<HTMLButtonElement>('[data-g]').forEach(b => b.onclick = () => { codexGroup = Number(b.dataset.g); sound.tick(); renderCodex(true); });
   document.querySelectorAll<HTMLButtonElement>('[data-c]').forEach(b => { b.onclick = () => { codexSel = b.dataset.c!; sound.tick(); renderCodex(); }; b.onpointerenter = () => sound.hover(); });
@@ -1212,11 +1255,14 @@ type Preset = { name: string; look: Look };
 const presets = (): Preset[] => { try { return JSON.parse(store.get('v1:presets') || '[]'); } catch { return []; } };
 const savePresets = (list: Preset[]) => store.set('v1:presets', JSON.stringify(list));
 const esc = (t: string) => t.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+/** the white pieces' colour (the record player's case shares it): the custom one, else the set's ivory white */
+const lookWhite = () => look.custom?.wp?.color ?? '#efe9dc';
 function applyLook(next: Look) {
   look.pieces = next.pieces; look.board = next.board; look.table = next.table;
   look.custom = next.custom ? JSON.parse(JSON.stringify(next.custom)) : undefined;
   store.set('v1:look', JSON.stringify(look));
   stage.setLook(look); stage.sync(screen === 'title' ? fromFen(DEMO) : pos); stage.flickMode = false;
+  deck?.tint(lookWhite());
 }
 function openLook() {
   stage.flickMode = false; stage.aimX = innerWidth > innerHeight * 1.1 ? -2.6 : 0;
@@ -1504,7 +1550,7 @@ async function startOnline(m: Seat) {
   faceOff({ name: mine?.name ?? '나', rating: mine?.rating ?? 1500, provisional: mine?.provisional }, m.opponent);
   plies = 0; drawOffer = null; awayUntil = 0; clock = null; netChain = Promise.resolve();
   variant = 'clash'; mode = 'clash'; screen = 'play'; puz = null;
-  resetBoard(START); me = m.color;
+  resetBoard(START_CLASH); me = m.color;
   clearScreen(); $('note').hidden = true; $('hud').hidden = false; hudFor('play');
   stage.homeYaw = me === 'w' ? 0 : Math.PI; stage.resetCamera(); stage.aimZ = me === 'w' ? -.7 : .7; stage.aimX = 0;
   stage.lampFlicker(true); stage.setLamp(2700); sound.setPitch(0); sound.ambience(true);
@@ -1586,7 +1632,7 @@ async function applySync(s: MatchSync, force = false) {
   me = s.you; drawOffer = s.drawOffer; awayUntil = s.away[me === 'w' ? 'b' : 'w'] ?? 0;
   clock = { snap: s.clock, at: s.server, grace: 0 };
   if (force || s.moves.length !== plies) {
-    let p = fromFen(START); const hs: string[] = [];
+    let p = fromFen(START_CLASH); const hs: string[] = [];
     for (const u of s.moves) { const m = wireMove(p, u); if (!m) break; hs.push(toFen(p, false)); p = make(p, m, 'clash').pos; }
     pos = p; history = hs; plies = s.moves.length; moveNo = Math.ceil(plies / 2);
     stage.chalk.clearNow(); stage.sync(pos);
@@ -1698,10 +1744,23 @@ const deckEvents: DeckEvents = {
   play: f => { const t = OST.find(x => x.no === deck?.loaded); if (!t) return; sound.unlock(); music.playAt(t.no, f * (t.dur || 0)); if (crackleOn || deckKind === 'b') sound.vinyl(true); },
   stop: () => { music.stop(.5); sound.vinyl(false); },
   position: () => { if (!deck || music.playing !== deck.loaded) return null; const p = music.position(); return p ? p.t / p.d : null; },
-  rate: r => { music.setRate(r); document.querySelectorAll('#sh-rpm button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.r === (r > 1 ? '45' : '33'))); },
+  rate: r => music.setRate(r),
   sound: k => { k === 'needle' ? sound.needle() : k === 'lift' ? sound.lift() : k === 'crank' ? sound.crank() : k === 'switch' ? sound.switch() : sound.tick(); },
   motor: on => { if (deckKind === 'a') sound.motor(on); },
+  level: v => music.setDeckLevel(v),
+  scratch: v => sound.scratch(v),
+  // the camera leans towards the part in the hand, and back when it is let go
+  focus: at => {
+    if (!deckView) return;
+    const v = deckView;
+    gsap.to(stage, at ? { aimX: v.aimX * .4 + at.x * .6, aimY: v.aimY * .4 + at.y * .6, aimZ: v.aimZ * .4 + at.z * .6, dist: v.dist * .82, duration: .7, ease: 'power3.out', overwrite: true }
+      : { aimX: v.aimX, aimY: v.aimY, aimZ: v.aimZ, dist: v.dist, duration: 1.1, ease: 'power2.inOut', overwrite: true });
+  },
+  changed: () => deckPanel?.(),
 };
+/** the camera's rest for the player on the platform (the lean returns here) */
+let deckView: { aimX: number; aimY: number; aimZ: number; dist: number; pitch: number } | null = null;
+let deckPanel: (() => void) | null = null;
 const deckTicker = (dt: number) => deck?.update(dt) ?? false;
 async function placeDeck(kind: DeckKind) {
   deck?.dispose(); deck = null;
@@ -1709,7 +1768,9 @@ async function placeDeck(kind: DeckKind) {
   if (!d) return;
   deck = d; stage.lift.carrier.add(d.object);
   // the gramophone's horn stands tall: look at it from further and lower
-  gsap.to(stage, kind === 'b' ? { pitch: .5, dist: 30, aimZ: .4, duration: 1.4, ease: 'power2.inOut' } : { pitch: .82, dist: 24, aimZ: -.2, duration: 1.4, ease: 'power2.inOut' });
+  deckView = kind === 'b' ? { aimX: .9, pitch: .42, dist: 23, aimZ: .3, aimY: 2.7 } : { aimX: .9, pitch: .8, dist: 22, aimZ: -.2, aimY: .3 };
+  gsap.to(stage, { ...deckView, duration: 1.4, ease: 'power2.inOut' });
+  d.tint(lookWhite());
   music.setTone(kind === 'b' ? 'antique' : 'clean');
 }
 async function openShelf() {
@@ -1722,7 +1783,9 @@ async function openShelf() {
   gsap.to(stage, { aimX: .9, aimZ: -.2, yaw: stage.homeYaw, pitch: .82, dist: 24, duration: 1.6, ease: 'power2.inOut' });
   preloadDeck(deckKind);
   stage.tickers.add(deckTicker);
-  stage.pointerHook = (t, ray) => deck?.pointer(t, ray, stage.renderer.domElement) ?? false;
+  stage.pointerHook = (t, ray, e) => deck?.pointer(t, ray, stage.renderer.domElement, e) ?? false;
+  // the set crumbles to dust before the floor opens: only the bare board goes down
+  stage.crumbleAll(); await wait(stage.reduced ? 0 : 1300);
   stage.ride(true);
   await liftSwap(async () => { stage.riders(false); await placeDeck(deckKind); });
   if (screen !== 'shelf') return;
@@ -1738,9 +1801,11 @@ function listenUI() {
     + '<aside class="ls-side"><section class="hold" id="hold"><p class="ls-empty">상자에서 음반을 하나 꺼내 보세요</p></section>'
     + '<div class="sh-now" id="sh-now"></div>'
     + '<div class="sh-ctl"><div class="seg" id="sh-kind">' + (['a', 'b'] as DeckKind[]).map(k => '<button data-k="' + k + '" class="' + (k === deckKind ? 'on' : '') + '">' + DECK_NAME[k] + '</button>').join('') + '</div>'
-    + '<div class="seg" id="sh-rpm"' + (deckKind === 'b' ? ' hidden' : '') + '><button data-r="33" class="on">33⅓</button><button data-r="45">45</button></div>'
-    + '<button class="btn sm" id="sh-cue">들기 / 내리기</button><button class="btn sm' + (crackleOn ? ' on' : '') + '" id="sh-crackle">지글 소리</button></div>'
-    + '<p class="ls-tip">톤암을 끌어 원하는 곳에 내려놓을 수 있습니다' + (deckKind === 'a' ? '. 앞의 손잡이는 속도, 들기, 멈춤입니다' : '. 옆의 손잡이로 태엽을 감습니다') + '</p></aside></div>';
+    + '<button class="btn sm' + (crackleOn ? ' on' : '') + '" id="sh-crackle">지글 소리</button></div>'
+    + '<div class="sh-gauges" id="sh-gauges"></div>'
+    + '<p class="ls-tip">' + (deckKind === 'a'
+      ? '음반을 끌어 플래터 위에 놓으세요. 앞의 손잡이는 왼쪽부터 전원, 음량, 피치이고 끌어서 돌립니다. 위의 다이얼은 33과 45. 음반을 잡고 있으면 멈추고, 돌리면 그 속도로 들립니다. 톤암은 끌어서 원하는 홈에 내려놓습니다'
+      : '음반을 끌어 플래터 위에 놓으세요. 옆의 손잡이를 끌어 돌리면 태엽이 감깁니다. 태엽이 풀릴수록 음반이 느려지고 소리가 낮아집니다. 음반을 잡고 있으면 멈추고, 돌리면 그 속도로 들립니다') + '</p></aside></div>';
   // ── the crate: the record in front stands up, the ones already flipped lie forward, the rest wait behind
   const els = [...document.querySelectorAll<HTMLButtonElement>('#crate .item')];
   let focus = 0;
@@ -1779,40 +1844,54 @@ function listenUI() {
     if (held === i) return;
     held = i; sound.tick();
     $('hold').innerHTML = '<div class="held"><div class="discwrap">' + discHtml(t) + '</div><div class="flip" id="flip"><div class="face f">' + sleeveHtml(t, true) + '</div><div class="face b">' + backHtml(t, howFor(t)) + '</div></div></div>'
-      + '<div class="hold-acts"><button class="btn" id="h-turn">뒤집어 보기</button><button class="btn main" id="h-play">턴테이블에 올리기</button></div>';
+      + '<div class="hold-acts"><button class="btn" id="h-turn">뒤집어 보기</button><span class="h-drag">음반을 끌어 플레이어에 놓으세요</span></div>';
     const from = els[i].getBoundingClientRect(), to = $('flip').getBoundingClientRect();
     gsap.fromTo('#hold .held', { x: from.left - to.left, y: from.top - to.top, scale: from.width / to.width }, { x: 0, y: 0, scale: 1, duration: .7, ease: 'power3.inOut' });
     gsap.fromTo('#hold .discwrap', { xPercent: 0 }, { xPercent: -38, duration: .9, delay: .55, ease: 'power2.out' });
     gsap.fromTo('#hold .hold-acts', { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .4, delay: .8 });
     let turned = false;
     $('h-turn').onclick = () => { turned = !turned; sound.lid(); gsap.to('#flip', { rotationY: turned ? 180 : 0, duration: .8, ease: 'power3.inOut' }); $('h-turn').textContent = turned ? '앞면 보기' : '뒤집어 보기'; };
-    $('h-play').onclick = () => void put(t);
-  };
-  // the disc comes the rest of the way out, crosses to the player and lies down on the platter exactly where the 3D
-  // record will appear (its ellipse is the platter's as the camera sees it); the real record takes over and settles
-  const put = async (t: Track) => {
-    if (!deck) return;
-    const disc = document.querySelector<HTMLElement>('#hold .disc');
-    const label = labelArt(t);
-    if (disc && !stage.reduced) {
-      const a = disc.getBoundingClientRect(), r = stage.renderer.domElement.getBoundingClientRect();
-      const e = deck.discScreen(stage.camera, r.width, r.height);
-      const ghost = disc.cloneNode(true) as HTMLElement;
+    // the disc is taken by hand: drag it out of the sleeve and drop it on the player
+    const disc = document.querySelector<HTMLElement>('#hold .disc')!;
+    disc.style.cursor = 'grab'; disc.style.touchAction = 'none';
+    disc.onpointerdown = e => {
+      e.preventDefault(); if (!deck || dragging) return;
+      dragging = true; disc.setPointerCapture(e.pointerId); disc.style.cursor = 'grabbing'; sound.tick();
+      const a = disc.getBoundingClientRect(), ghost = disc.cloneNode(true) as HTMLElement;
       ghost.classList.add('ghost'); Object.assign(ghost.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px' });
       document.body.append(ghost); disc.style.visibility = 'hidden';
-      const size = 2 * e.rx, tilt = Math.acos(Math.min(1, e.rz / e.rx)) * 180 / Math.PI;
-      sound.whoosh();
-      await new Promise<void>(res => gsap.timeline({ onComplete: () => res() })
-        .to(ghost, { x: -40, y: -18, rotation: -8, duration: .35, ease: 'power2.out' })
-        .to(ghost, { left: r.left + e.x - size / 2, top: r.top + e.y - size / 2, width: size, height: size, x: 0, y: -26, rotation: 0, rotationX: tilt, transformPerspective: 900, duration: .85, ease: 'power3.inOut' })
-        .to(ghost, { y: 0, duration: .25, ease: 'power2.in' }));
-      const d3 = deck.load(t.no, await label);
-      gsap.to(ghost, { opacity: 0, duration: .25, delay: .05, onComplete: () => ghost.remove() });
-      // the record is on the platter now: the sleeve in your hand is empty
-      await d3;
-    } else void deck.load(t.no, await label);
+      const ox = e.clientX - a.left, oy = e.clientY - a.top;
+      const over = (x: number, y: number) => { const r = stage.renderer.domElement.getBoundingClientRect(), el = deck!.discScreen(stage.camera, r.width, r.height); return Math.hypot((x - r.left - el.x) / el.rx, (y - r.top - el.y) / el.rz) < 1.35; };
+      const move = (ev: PointerEvent) => { gsap.set(ghost, { left: ev.clientX - ox, top: ev.clientY - oy, rotation: (ev.clientX - e.clientX) * .05 }); ghost.classList.toggle('hot', over(ev.clientX, ev.clientY)); };
+      const up = (ev: PointerEvent) => {
+        disc.removeEventListener('pointermove', move); disc.removeEventListener('pointerup', up); dragging = false; disc.style.cursor = 'grab';
+        if (over(ev.clientX, ev.clientY)) void put(t, ghost, disc);
+        else { const b = disc.getBoundingClientRect(); gsap.to(ghost, { left: b.left, top: b.top, rotation: 0, duration: .45, ease: 'power3.out', onComplete: () => { ghost.remove(); disc.style.visibility = ''; } }); }
+      };
+      disc.addEventListener('pointermove', move); disc.addEventListener('pointerup', up);
+    };
+  };
+  let dragging = false;
+  // dropped over the player: the paper-thin picture of the disc spins and shrinks away into the platter, and the real
+  // record (3D) drops onto the spindle and settles; nothing pretends to be the other
+  const put = async (t: Track, ghost: HTMLElement, disc: HTMLElement) => {
+    if (!deck) { ghost.remove(); disc.style.visibility = ''; return; }
+    const label = labelArt(t);
+    sound.whoosh();
+    const r = stage.renderer.domElement.getBoundingClientRect(), el = deck.discScreen(stage.camera, r.width, r.height);
+    gsap.to(ghost, { left: r.left + el.x - ghost.offsetWidth / 2, top: r.top + el.y - ghost.offsetHeight / 2, rotation: '+=540', scale: .05, opacity: 0, duration: .55, ease: 'power3.in', onComplete: () => ghost.remove() });
+    await wait(260);
+    await deck.load(t.no, await label);
   };
   // ── the player
+  deckPanel = () => {
+    const el = document.getElementById('sh-gauges'); if (!el || !deck) return;
+    const bar = (lbl: string, v: number, txt: string) => '<div class="gg"><span class="lbl">' + lbl + '</span><i><b style="width:' + (Math.max(0, Math.min(1, v)) * 100).toFixed(1) + '%"></b></i><span>' + txt + '</span></div>';
+    el.innerHTML = deckKind === 'a'
+      ? bar('전원', deck.power ? 1 : 0, deck.power ? '켜짐' : '꺼짐') + bar('음량', deck.volume, Math.round(deck.volume * 100) + '') + bar('피치', (deck.pitch + .08) / .16, (deck.pitch >= 0 ? '+' : '') + (deck.pitch * 100).toFixed(1) + '%') + bar('속도', deck.rpm === 45 ? 1 : 0, deck.rpm === 45 ? '45' : '33⅓')
+      : bar('태엽', deck.wound, Math.round(deck.wound * 100) + '%') + bar('음량', deck.volume, Math.round(deck.volume * 100) + '');
+  };
+  deckPanel();
   const now = () => {
     const el = document.getElementById('sh-now'); if (!el) return;
     const t = OST.find(x => x.no === deck?.loaded);
@@ -1824,7 +1903,6 @@ function listenUI() {
   music.onEnd = () => { sound.vinyl(false); deck?.ended(); };
   const ticker = window.setInterval(() => { if (!document.getElementById('listen')) { clearInterval(ticker); return; } now(); }, 250);
   now();
-  document.querySelectorAll<HTMLButtonElement>('#sh-rpm button').forEach(b => b.onclick = () => deck?.setRpm(b.dataset.r === '45' ? 45 : 33));
   document.querySelectorAll<HTMLButtonElement>('#sh-kind button').forEach(b => b.onclick = async () => {
     const k = b.dataset.k as DeckKind; if (k === deckKind || stage.lift.h < 0) return;
     deckKind = k; store.set('v1:deck', k); sound.tick();
@@ -1834,7 +1912,6 @@ function listenUI() {
     $('screen').classList.remove('busy');
     listenUI();
   });
-  $('sh-cue').onclick = () => { sound.lift(); deck?.cue(); };
   $('sh-crackle').onclick = () => {
     crackleOn = !crackleOn; store.set('v1:crackle', crackleOn ? '1' : '0'); $('sh-crackle').classList.toggle('on', crackleOn);
     sound.vinyl((crackleOn || deckKind === 'b') && deck?.state === 'playing');
@@ -1855,7 +1932,7 @@ async function closeShelf() {
   stage.ride(false);
   music.setTone('clean'); music.held = false; sound.ambience(true);
   busy = false;
-  title(true);
+  void title(true); void stage.dropIn(200);
 }
 
 // ── ending: after the hundredth problem, back to where it began ──────────
@@ -2033,9 +2110,18 @@ $('btn-reset').onclick = () => { if (!busy && screen === 'puzzle') resetPuzzle()
 $('btn-aim').onclick = () => { aimOn = !aimOn; settings.aim = aimOn; saveSettings(settings); $('btn-aim').classList.toggle('on', aimOn); drawSelection(); };
 $('btn-aim').classList.toggle('on', aimOn);
 $('btn-view').onclick = () => toggleView();
+// a game, not a page: no browser context menu, no dragging images or text out, no Tab walking through the buttons
+const inField = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input, textarea, [contenteditable]');
+document.addEventListener('contextmenu', e => { if (!inField(e.target)) e.preventDefault(); });
+document.addEventListener('dragstart', e => { if (!inField(e.target)) e.preventDefault(); });
+document.addEventListener('selectstart', e => { if (!inField(e.target)) e.preventDefault(); });
+document.addEventListener('keydown', e => { if (e.key === 'Tab' && !inField(e.target)) e.preventDefault(); }, true);
 document.addEventListener('keydown', e => {
   if (e.key === 'Alt' && screen === 'title' && !$('screen').classList.contains('dim')) { e.preventDefault(); stage.camLocked = !stage.camLocked; if (stage.camLocked) stage.resetCamera(); toast(stage.camLocked ? '시점을 고정했습니다' : '자유 시점입니다. 드래그해서 돌려 보세요'); return; }
   if (document.getElementById('intro')) return;
+  // the listening room is entered and left by the lift: no key does anything while it moves (Esc used to open the pause menu)
+  if (screen === 'shelf' && !document.getElementById('sh-back')) { e.preventDefault(); return; }
+  if (e.key === 'Tab' && declRoute) { e.preventDefault(); cycleDecl(e.shiftKey ? -1 : 1); return; }
   if (e.key === 'Tab' && pending && routes.length > 1) { e.preventDefault(); cycleRoute(e.shiftKey ? -1 : 1); return; }
   const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea');
   if (typing && e.key !== 'Escape') return;
@@ -2076,7 +2162,7 @@ document.addEventListener('keydown', e => {
 stage.onSquare = (s, b) => { void onSquare(s, b); };
 // the wheel picks between two cushion routes while they are on offer (otherwise it zooms)
 let wheelAt = 0;
-window.addEventListener('wheel', e => { if (pending && routes.length > 1) { e.preventDefault(); e.stopPropagation(); if (performance.now() - wheelAt > 280) { wheelAt = performance.now(); cycleRoute(e.deltaY > 0 ? 1 : -1); } } }, { capture: true, passive: false });
+window.addEventListener('wheel', e => { if (declRoute) { e.preventDefault(); e.stopPropagation(); if (performance.now() - wheelAt > 280) { wheelAt = performance.now(); cycleDecl(e.deltaY > 0 ? 1 : -1); } return; } if (pending && routes.length > 1) { e.preventDefault(); e.stopPropagation(); if (performance.now() - wheelAt > 280) { wheelAt = performance.now(); cycleRoute(e.deltaY > 0 ? 1 : -1); } } }, { capture: true, passive: false });
 stage.onHover = onHover;
 buildLogo();
 void boot();
@@ -2089,3 +2175,46 @@ if (import.meta.env.DEV) Object.assign(window, { shou: {
   get book() { return book; }, get codex() { return codex; },
   load: (fen: string) => { newGame(); resetBoard(fen); },
 } });
+
+// ── developer mode (the telephone, 3757) ─────────────────────────────────
+/** The problem's solution drawn in chalk, step by step (straight or bent at the rim), with its numbers. */
+function showAnswer(): string | null {
+  if (screen !== 'puzzle' || !puz) return null;
+  const c = stage.chalk; c.remove('dev'); c.layer = 'dev';
+  let p = puz.goal.type === 'mate' ? pos : fromFen(puz.fen);
+  const ms: string[] = [];
+  for (const [i, u] of (puz.goal.type === 'mate' ? puz.solution.slice(0, 1) : puz.solution).entries()) {
+    const m = findMove(puz.goal.type === 'mate' ? legal(p, 'clash') : targetMoves(p), u); if (!m) break;
+    const pts: [number, number][] = m.via !== undefined ? [[X(m.from), Z(m.from)], [X(m.via), Z(m.via)], [X(m.to), Z(m.to)]] : [[X(m.from), Z(m.from)], [X(m.to), Z(m.to)]];
+    c.route(pts, { color: '#7fe0b0', dur: 300, delay: i * 400, alpha: .95, head: .24 });
+    c.text('①②③'[i], [pts[pts.length - 1][0] + .32, pts[pts.length - 1][1] - .3], { size: .4, color: '#7fe0b0', dur: 0, delay: i * 400 });
+    ms.push(name(m.from) + '→' + name(m.to) + (m.via !== undefined ? '(' + name(m.via) + ' 쿠션)' : ''));
+    if (puz.goal.type !== 'mate') p = targetStep(p, m).pos;
+  }
+  c.layer = '';
+  return '답: ' + ms.join(', ');
+}
+const devHooks: DevHooks = {
+  sound, toast,
+  openAllTiers: () => store.set('v1:allopen', '1'),
+  solveCurrent: () => { if (!puz) return null; const r = rec(puz.id); r.solved ??= Date.now(); saveBook(book); return puz.id + '번을 해결로 표시했습니다'; },
+  solveAll: () => { for (const p of PUZZLES) { const r = rec(p.id); r.solved ??= Date.now(); } saveBook(book); },
+  resetBook: () => { book = {}; saveBook(book); },
+  unlockAllRecords: () => { for (const t of OST) heard.add(t.no); store.set('v1:ost', JSON.stringify([...heard])); },
+  discoverAll: () => { for (const e of ENTRIES) codex[e.id] ??= { t: Date.now(), n: 1, where: '개발자' }; saveCodex(codex); },
+  finishTutorial: () => store.set('tutorial', '1'),
+  showAnswer,
+  openPuzzle: id => { const p = PUZZLES.find(x => x.id === id); if (!p) return false; void openPuzzle(p); return true; },
+  setAutoAnswer: on => { if (on) showAnswer(); else stage.chalk.remove('dev'); },
+  loadFen: fen => { try { const p = fromFen(fen); if (p.board.filter(Boolean).length < 2) return null; newGame(); resetBoard(fen); return '판을 불러왔습니다'; } catch { return null; } },
+  currentFen: () => toFen(pos),
+  worlds: WORLDS.map(w => ({ id: w.id, name: w.name })),
+  goWorld: id => void goWorld(id as WorldId, true),
+  playEnding: () => void playEnding(),
+  toggleFps: () => { settings.fps = !settings.fps; saveSettings(settings); stage.showPerf(settings.fps); return settings.fps; },
+  freeCamera: () => { stage.camLocked = !stage.camLocked; if (stage.camLocked) stage.resetCamera(); return !stage.camLocked; },
+  liftTest: () => { if (stage.lift.h < 0 || screen === 'shelf') return; void (async () => { stage.lift.glow(1); await stage.liftTo(-stage.lift.travel, 5600); await wait(800); await stage.liftTo(0, 5600); stage.lift.glow(0); })(); },
+  health: async () => { if (!SERVER_URL) return '이 빌드에는 서버 주소가 없습니다'; try { const r = await fetch(SERVER_URL + '/healthz', { cache: 'no-store' }); return JSON.stringify(await r.json(), null, 1); } catch (e) { return '응답 없음: ' + (e instanceof Error ? e.message : String(e)); } },
+};
+stage.onPhone = () => { sound.tick(); dial(devHooks, () => devPanel(devHooks)); };
+document.addEventListener('keydown', e => { if (e.key === 'F2' && devOn()) { e.preventDefault(); devPanel(devHooks); } });

@@ -1,7 +1,7 @@
 // End-to-end: a guest with no account queues alone, the automaton sits down, both play, the guest resigns.
 //   PORT=2598 BOT_AFTER_MS=3000 npm start   then   npx tsx test/guest-bot.ts http://127.0.0.1:2598
 import { Client } from '../../node_modules/@colyseus/sdk/build/index.mjs'
-import { START, fromFen, legal, make, type Side } from '../../src/engine/rules.ts'
+import { START_CLASH as START, fromFen, legal, make, type Side } from '../../src/engine/rules.ts'
 
 const url = process.argv[2] ?? 'http://127.0.0.1:2598'
 const fail = (why: string) => { console.error('FAIL', why); process.exit(1) }

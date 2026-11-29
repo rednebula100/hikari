@@ -114,6 +114,26 @@ export class Sound {
     src.connect(hp); hp.connect(g); g.connect(this.out); src.start();
     this.crackle = { src, g };
   }
+  /** A hand on the record: the stylus drags through the groove. `speed` is how fast the disc moves against its
+   *  playing speed (signed; 0 = held still); the rasp rises and falls with it. 0 and no motion silences it. */
+  private hand: { src: AudioBufferSourceNode; bp: BiquadFilterNode; g: GainNode } | null = null;
+  scratch(speed: number) {
+    const c = this.ensure(); if (!c || !this.out) return;
+    const v = Math.min(3, Math.abs(speed));
+    if (!this.hand) {
+      if (v < .05) return;
+      const n = c.sampleRate, buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+      let b = 0; for (let i = 0; i < n; i++) { b = b * .6 + (Math.random() * 2 - 1) * .4; d[i] = b; }
+      const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 2.2; bp.frequency.value = 400;
+      const g = c.createGain(); g.gain.value = 0; src.connect(bp); bp.connect(g); g.connect(this.out); src.start();
+      this.hand = { src, bp, g };
+    }
+    const h = this.hand, t = c.currentTime;
+    h.bp.frequency.setTargetAtTime(220 + v * 900, t, .03);
+    h.src.playbackRate.setTargetAtTime(.5 + v * .8, t, .03);
+    h.g.gain.setTargetAtTime(v < .05 ? 0 : Math.min(.12, .03 + v * .05), t, .04);
+  }
   /** The motor: a low, barely-there hum while the platter turns. */
   motor(on: boolean) {
     const c = this.ensure(); if (!c || !this.out) return;

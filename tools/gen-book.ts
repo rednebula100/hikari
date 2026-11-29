@@ -1,4 +1,13 @@
-// The problem book, v1.0: composed by theme, then proven by exhaustive search.
+// The problem book, v1.4: composed by theme, proven by exhaustive search, ranked by measured difficulty.
+//
+// v1.4, after an audit of the v1.0 book (docs/DESIGN-v1.4.md): the stars were set by a fixed plan per tier, not by
+// how hard a problem is; "tries" counted any first move that did something, and the economy rule kept pieces whose
+// only job was to make such tries (70 of 75 target problems had a piece that could go without changing anything);
+// in ★1 to ★5 the key always hit the marked piece directly. Now:
+//   - a try is a *plausible* first move: it touches a target (its line runs through one, or it moves or takes one);
+//   - economy is strict: a piece stays only if the solution needs it or it makes a plausible try;
+//   - each problem is scored for what makes chess problems hard (an indirect or quiet key, plausible tries, moves that
+//     only work together, a sacrifice, a long chain, a defender), and the stars follow the score's rank.
 //   npx tsx tools/gen-book.ts [seed]  → src/content/puzzles.json
 //
 // What changed from the v0.5 miner (tools/gen-puzzles.ts), after studying chess problem composition (soundness,
@@ -41,16 +50,28 @@ function lines(fen: string, depth: number) {
 }
 const acts = (s: Step) => !!(s.out.clash || s.out.stomp || s.out.removed.length || s.out.shock?.length)
 
-interface Verdict { ok: boolean; sol?: Line; total: number; tries: number }
+interface Verdict { ok: boolean; sol?: Line; total: number; tries: number; real: number }
+/** Does a move touch the goal: its collision line runs through a target, or it moves or takes one (any black piece
+ *  for a drop goal)? A person looks at these moves first. */
+function touches(start: Pos, g: Goal, s: Step): boolean {
+  const ids = g.type === 'target' ? new Set(g.squares.map(q => start.board[q]!.id)) : null
+  const isT = (id: string) => (ids ? ids.has(id) : id.startsWith('b'))
+  if (s.out.removed.some(x => isT(x.id))) return true
+  if (s.out.stomp && isT(s.out.stomp.victim.id)) return true
+  if (s.out.shock?.some(x => isT(x.id))) return true
+  if (s.out.clash && [...s.out.clash.moved.keys()].some(isT)) return true
+  return false
+}
 function judge(fen: string, depth: number, g: Goal): Verdict {
   const { start, byDepth } = lines(fen, depth), leaves = byDepth[depth - 1]
   const sols = leaves.filter(l => achieved(start, g, l.t))
-  if (sols.length !== 1) return { ok: false, total: leaves.length, tries: 0 }
-  if (byDepth.slice(0, depth - 1).some(lv => lv.some(l => achieved(start, g, l.t)))) return { ok: false, total: leaves.length, tries: 0 }
+  if (sols.length !== 1) return { ok: false, total: leaves.length, tries: 0, real: 0 }
+  if (byDepth.slice(0, depth - 1).some(lv => lv.some(l => achieved(start, g, l.t)))) return { ok: false, total: leaves.length, tries: 0, real: 0 }
   const key = sols[0].path[0]
-  // tries: first moves that do something (hit, land, push) but cannot lead to the goal
+  // tries: first moves that do something but cannot lead to the goal; real tries: those that touch the goal
   const tries = new Set(byDepth[0].filter(l => l.path[0] !== key && acts(l.steps[0])).map(l => l.path[0])).size
-  return { ok: true, sol: sols[0], total: leaves.length, tries }
+  const real = new Set(byDepth[0].filter(l => l.path[0] !== key && touches(start, g, l.steps[0])).map(l => l.path[0])).size
+  return { ok: true, sol: sols[0], total: leaves.length, tries, real }
 }
 
 // themes: what the one solution must actually use
@@ -73,6 +94,7 @@ const THEME: Record<string, Theme> = {
     return [...nw].some(u => !real.has(u)) // Newton would recommend a move that fails here
   },
   quiet: l => l.steps.length >= 2 && !acts(l.steps[0]),
+  indirect: (l, fen, g) => !touches(fromFen(fen), g, l.steps[0]) && acts(l.steps[0]),
   combo: l => l.steps.some(s => !!s.out.stomp || !!s.out.shock?.length || s.m.via !== undefined) && l.steps.reduce((n, s) => n + contacts(s), 0) >= 2,
   setup: l => l.steps.length >= 2 && acts(l.steps[0]) && l.steps.slice(1).every(acts),
 }
@@ -117,8 +139,8 @@ function goalsOf(fen: string, keep: boolean): Goal[] {
 }
 
 /** Economy: strip every piece the idea does not need (the solution, its tries floor and the theme must survive). */
-function prune(fen: string, depth: number, g: Goal, theme: string, minTries: number, sol: string[]): string {
-  let cur = fen, changed = true
+function prune(fen: string, depth: number, g: Goal, theme: string, minReal: number, sol: string[]): string {
+  let cur = fen, changed = true, realNow = judge(fen, depth, g).real
   const keepSq = new Set(g.type === 'target' ? g.squares : [])
   while (changed) {
     changed = false
@@ -128,7 +150,9 @@ function prune(fen: string, depth: number, g: Goal, theme: string, minTries: num
       const nb = b.slice(); nb[s] = null
       if (!nb.some(x => x?.side === 'w') || !nb.some(x => x?.side === 'b')) continue
       const f2 = fenOf(nb), v = judge(f2, depth, g)
-      if (v.ok && v.sol!.path.join() === sol.join() && v.tries >= minTries && THEME[theme](v.sol!, f2, g)) { cur = f2; changed = true; break }
+      // strict: the piece goes unless the solution needs it or it makes a plausible try (decoys that only make
+      // moves happen are removed); the target squares keep their indices on the board
+      if (v.ok && v.sol!.path.join() === sol.join() && v.real >= Math.max(minReal, realNow) && THEME[theme](v.sol!, f2, g)) { cur = f2; changed = true; realNow = v.real; break }
     }
   }
   return cur
@@ -146,7 +170,32 @@ const SPECS: Spec[] = [
   { tier: 7, depth: 2, keep: true, minTries: 4, pieces: [[2, 4], [3, 4], [3, 5]], themes: ['setup'], kinds: K },
 ]
 
-interface Made extends Puzzle { theme: string; tries: number }
+interface Made extends Puzzle { theme: string; tries: number; difficulty: number }
+/**
+ * How hard a target problem is, from what makes chess problems hard to see (Boder and Bielczyk on quiet moves; the
+ * study of hard puzzles where the key leaves the area of action; composers' tries and quiet keys):
+ * an indirect key (it touches no target) +3, a quiet key +1.5, each plausible try +0.7 (up to 7), two moves that only
+ * work together +1.5 (−1 if the first already takes a target: the progress shows), a sacrifice +1.2, a chain of three
+ * or more contacts +0.8, Newton's wrong answer +1, a cushion shot +0.6, a stomp or shock before the last move +0.5.
+ */
+function difficulty(fen: string, v: Verdict, g: Goal, theme: string): number {
+  const start = fromFen(fen), l = v.sol!, k = l.steps[0]
+  let d = 0
+  if (!touches(start, g, k)) d += 3
+  if (!acts(k)) d += 1.5
+  d += Math.min(7, v.real) * .7
+  if (l.steps.length >= 2) {
+    d += 1.5
+    const ids = g.type === 'target' ? new Set(g.squares.map(q => start.board[q]!.id)) : null
+    if (k.out.removed.some(x => (ids ? ids.has(x.id) : x.side === 'b'))) d -= 1
+  }
+  if (g.type !== 'mate' && !g.keep && l.t.whiteLost > 0) d += 1.2
+  if (l.steps.reduce((n, s) => n + contacts(s), 0) >= 3) d += .8
+  if (theme === 'newton') d += 1
+  if (l.steps.some(s => s.m.via !== undefined)) d += .6
+  if (l.steps.slice(0, -1).some(s => !!s.out.stomp || !!s.out.shock?.length)) d += .5
+  return +d.toFixed(2)
+}
 const moverKinds = new Map<number, string[]>() // per tier: which piece kind did the work (variety)
 function makeTarget(spec: Spec, theme: string, seen: Set<string>): Made | null {
   // several sound candidates, keep the best: most tries, most sequences to search, fewest pieces
@@ -173,19 +222,19 @@ function makeTarget(spec: Spec, theme: string, seen: Set<string>): Made | null {
   return best
 }
 function makeTargetOnce(spec: Spec, theme: string, seen: Set<string>): Made | null {
-  for (let attempt = 0; attempt < 1500; attempt++) {
+  for (let attempt = 0; attempt < 6000; attempt++) {
     const [nW, nB] = pick(spec.pieces), fen = layout(nW, nB, spec.kinds)
     if (!fen || !natural(fen)) continue
     for (const g of goalsOf(fen, spec.keep)) {
       const v = judge(fen, spec.depth, g)
-      if (!v.ok || v.tries < spec.minTries || !THEME[theme](v.sol!, fen, g)) continue
+      if (!v.ok || v.real < spec.minTries || !THEME[theme](v.sol!, fen, g)) continue
       const lean = prune(fen, spec.depth, g, theme, spec.minTries, v.sol!.path)
       const key = lean.split(' ')[0]
       if (seen.has(key)) continue
       const f = judge(lean, spec.depth, g)
       if (!f.ok) continue
       seen.add(key)
-      return { id: 0, tier: spec.tier, fen: lean, depth: spec.depth, goal: g, solution: f.sol!.path, total: f.total, solutions: 1, score: 0, seals: [], theme, tries: f.tries,
+      return { id: 0, tier: spec.tier, fen: lean, depth: spec.depth, goal: g, solution: f.sol!.path, total: f.total, solutions: 1, score: 0, seals: [], theme, tries: f.real, difficulty: difficulty(lean, f, g, theme),
         chain: f.sol!.steps.reduce((n, s) => n + contacts(s), 0), ...(theme === 'newton' ? { newton: true } : {}) }
     }
   }
@@ -216,13 +265,13 @@ function judgeMate(fen: string, depth: 1 | 2): { ok: boolean; key?: Move; total:
   if (depth === 1) {
     const keys = mateIn1(p)
     if (keys.length !== 1) return { ok: false, total: ms.length, tries: 0 }
-    const tries = ms.filter(m => m !== keys[0] && (m.flag === 'c' || checks(p, m))).length
+    const tries = ms.filter(m => m !== keys[0] && checks(p, m)).length // a check that fails: the move a person tries first
     return { ok: true, key: keys[0], total: ms.length, tries }
   }
   if (mateIn1(p).length) return { ok: false, total: 0, tries: 0 }
   const { keys, total } = mateIn2Keys(p, 2)
   if (keys.length !== 1) return { ok: false, total, tries: 0 }
-  const tries = ms.filter(m => m !== keys[0] && (m.flag === 'c' || checks(p, m))).length
+  const tries = ms.filter(m => m !== keys[0] && checks(p, m)).length
   return { ok: true, key: keys[0], total: total + ms.length, tries }
 }
 const MATE_THEME: Record<string, (p: Pos, k: Move) => boolean> = {
@@ -240,7 +289,7 @@ function pruneMate(fen: string, depth: 1 | 2, key: string, minTries: number, the
       if (!b[s] || b[s]!.kind === 'k') continue
       const nb = b.slice(); nb[s] = null
       const f2 = fenOf(nb, fromFen(cur).full, fromFen(cur).fallen ?? 0), v = judgeMate(f2, depth)
-      if (v.ok && uci(v.key!) === key && v.tries >= minTries && MATE_THEME[theme](fromFen(f2), v.key!)) { cur = f2; changed = true; break }
+      if (v.ok && uci(v.key!) === key && v.tries >= Math.max(minTries, judgeMate(cur, depth).tries) && MATE_THEME[theme](fromFen(f2), v.key!)) { cur = f2; changed = true; break }
     }
   }
   return cur
@@ -256,7 +305,9 @@ function makeMate(tier: number, depth: 1 | 2, theme: string, minTries: number, s
     const f = judgeMate(lean, depth)
     if (!f.ok) continue
     seen.add(k)
-    return { id: 0, tier, fen: lean, depth, goal: { type: 'mate' }, solution: [uci(f.key!)], total: f.total, solutions: 1, score: 0, seals: [], theme, tries: f.tries }
+    const key = fromFen(lean), km = f.key!
+    const d = 2 + (depth === 2 ? 3.2 : 0) + (MATE_THEME.quietkey(key, km) ? 2 : 0) + Math.min(6, f.tries) * .5 + (theme === 'cornered' ? .8 : 0) + (km.kind === 'n' ? .5 : 0) + (full >= 29 ? .6 : 0)
+    return { id: 0, tier, fen: lean, depth, goal: { type: 'mate' }, solution: [uci(f.key!)], total: f.total, solutions: 1, score: 0, seals: [], theme, tries: f.tries, difficulty: +d.toFixed(2) }
   }
   return null
 }
@@ -269,8 +320,8 @@ function sealsOf(p: Made): Seal[] {
   else if (p.depth >= 3) s.push('三')
   if (p.theme === 'chain') s.push('半')            // the chalk stops at the first contact: the chain must be computed
   if (p.theme === 'newton') s.push('速')           // the chalk computes like Newton, and is wrong
-  if (p.tier >= 5) s.push('盲')                    // from ★5 on, no chalk at all
-  if (p.tier === 7 || (p.tier >= 9 && p.goal.type !== 'mate')) s.push('宣') // plan every move before playing any
+  if (p.tier >= 5) s.push('盲')                    // from ★5 on, no chalk at all, for every kind of problem
+  if (p.tier >= 7 && p.goal.type !== 'mate' && p.depth >= 2) s.push('宣') // plan every move before playing any
   if (p.tier === 10) s.push('一')
   return [...new Set(s)]
 }
@@ -291,6 +342,7 @@ const NAMES: Record<string, string[]> = {
   mate: ['낭떠러지', '마지막 한 수', '가장자리', '끝', '추락', '벼랑 끝', '하강', '마지막 계단', '기울어진 판', '균형의 끝', '바람 부는 가장자리', '떨어지는 별', '심연', '밀려난 왕', '마지막 걸음'],
   cornered: ['궁지', '갈 곳 없음', '사방이 절벽', '막다른 곳'],
   knight: ['기수', '말의 착지', '도약'],
+  indirect: ['우회', '먼 곳의 일', '엉뚱한 과녁', '옆문', '간접 사격', '돌아서 가기', '숨은 경로', '다른 쪽을 친다', '먼저 저쪽', '빗나간 듯한 수', '멀리서', '틈'],
   quietkey: ['고요한 열쇠', '침착', '한 박자', '여유', '조용한 시작', '서두르지 않는 수', '숨은 열쇠', '빈 칸의 힘', '여백', '먼저 막기', '물러섬'],
 }
 const usedNames = new Set<string>()
@@ -300,45 +352,50 @@ function nameFor(theme: string) {
   for (let i = 2; ; i++) { const n = pool[0] + ' ' + i; if (!usedNames.has(n)) { usedNames.add(n); return n } }
 }
 
-// ── the book ─────────────────────────────────────────────────────────────
-const book: Made[] = []
+// ── the book: a pool of candidates, ranked by measured difficulty ─────────────
+const pool: Made[] = []
 const seen = new Set<string>()
-for (const spec of SPECS) {
-  for (let i = 0; i < 10; i++) {
-    const theme = spec.themes[i % spec.themes.length]
-    const p = makeTarget(spec, theme, seen)
-    if (!p) { log('FAILED', spec.tier, theme); process.exit(1) }
-    book.push(p); log('★' + spec.tier, theme, p.fen, JSON.stringify(p.goal), p.solution.join(' '), 'tries', p.tries, 'of', p.total)
+const want = (spec: Spec, theme: string, n: number) => {
+  for (let i = 0; i < n; i++) {
+    const p = makeTargetOnce(spec, theme, seen)
+    if (!p) { log('no more', theme, spec.depth); return }
+    pool.push(p); log('cand', theme, 'd' + spec.depth, 'diff', p.difficulty, p.fen, p.solution.join(' '), 'real tries', p.tries)
   }
 }
-// ★8: mate in one (one of them a cornered king, two knight landings)
-for (const th of ['mate', 'cornered', 'quietkey', 'mate', 'cornered', 'mate', 'quietkey', 'mate', 'cornered', 'mate']) {
-  const p = makeMate(8, 1, th, 4, seen); if (!p) { log('FAILED 8', th); process.exit(1) }
-  book.push(p); log('★8', th, p.fen, p.solution[0], 'tries', p.tries)
+const mates = (depth: 1 | 2, theme: string, n: number, full = 1) => {
+  for (let i = 0; i < n; i++) {
+    const p = makeMate(0, depth, theme, depth === 1 ? 2 : 3, seen, full)
+    if (!p) { log('no more mate', theme); return }
+    pool.push(p); log('cand mate', theme, 'd' + depth, 'diff', p.difficulty, p.fen, p.solution[0], 'checks tried', p.tries)
+  }
 }
-// ★9: mate in two with a quiet key, and collapse-time positions (the outer ring falls after Black's reply)
-for (const [th, full] of [['quietkey', 1], ['mate', 1], ['quietkey', 1], ['mate', 29], ['quietkey', 1], ['mate', 1], ['quietkey', 29], ['mate', 1], ['quietkey', 1], ['mate', 29]] as [string, number][]) {
-  const p = makeMate(9, 2, th, 5, seen, full); if (!p) { log('FAILED 9', th); process.exit(1) }
-  book.push(p); log('★9', th, p.fen, p.solution[0], 'tries', p.tries)
+const S = (depth: number, keep: boolean, minTries: number, pieces: [number, number][]): Spec => ({ tier: 0, depth, keep, minTries, pieces, themes: [], kinds: K })
+// ★1: the ideas, one each, played directly (an introduction, not a test)
+const intro: Made[] = []
+for (const th of ['heavy', 'cradle', 'stomp', 'shock', 'cushion', 'bounce', 'heavy', 'cradle', 'stomp', 'shock']) {
+  const p = makeTargetOnce(S(1, th === 'bounce', 0, [[1, 2], [2, 2], [1, 3]]), th, seen); if (!p) { log('FAILED intro', th); process.exit(1) }
+  intro.push(p); log('intro', th, p.fen, p.solution.join(' '))
 }
-// ★10: the hardest of each family, one attempt a day
-for (let i = 0; i < 5; i++) {
-  const p = makeTarget({ tier: 10, depth: 2, keep: true, minTries: 6, pieces: [[3, 5], [4, 5], [3, 6]], themes: [], kinds: K }, i % 2 ? 'quiet' : 'combo', seen)
-  if (!p) { log('FAILED 10 target'); process.exit(1) }
-  book.push(p); log('★10', p.theme, p.fen, p.solution.join(' '), 'tries', p.tries)
-}
-for (let i = 0; i < 5; i++) {
-  const p = makeMate(10, 2, i % 2 ? 'quietkey' : 'mate', 8, seen, i === 2 ? 43 : 1)
-  if (!p) { log('FAILED 10 mate'); process.exit(1) }
-  book.push(p); log('★10 mate', p.theme, p.fen, p.solution[0], 'tries', p.tries)
-}
-
-book.forEach((p, i) => { p.id = i + 1; p.seals = sealsOf(p); p.name = nameFor(p.theme); p.score = +(p.tier + Math.log10(Math.max(1, p.total)) / 10).toFixed(2) })
-// within a tier: more tries and more sequences later
-for (let t = 1; t <= 10; t++) {
-  const ps = book.filter(p => p.tier === t).sort((a, b) => a.tries + Math.log10(a.total) - (b.tries + Math.log10(b.total)))
-  ps.forEach((p, i) => { p.id = (t - 1) * 10 + i + 1 })
-}
-book.sort((a, b) => a.id - b.id)
+// the rest of the book is drawn from here
+for (const th of ['cradle', 'bounce', 'shock', 'cushion', 'stomp']) want(S(1, true, 1, [[2, 3], [2, 4], [3, 3]]), th, 3)
+want(S(1, false, 2, [[2, 4], [3, 4], [2, 5]]), 'chain', 8)
+want({ ...S(1, false, 1, [[2, 3], [3, 3], [2, 4]]), kinds: { w: ['r', 'q', 'q', 'b', 'r'], b: ['p', 'p', 'n', 'b', 'r'] } }, 'newton', 8)
+want(S(1, false, 1, [[2, 4], [3, 4], [3, 5]]), 'indirect', 14)
+want(S(1, true, 2, [[3, 4], [3, 5], [4, 4]]), 'combo', 8)
+want(S(2, false, 3, [[2, 3], [2, 4], [3, 3]]), 'quiet', 16)
+want(S(2, true, 4, [[2, 4], [3, 4], [3, 5]]), 'setup', 12)
+want(S(2, true, 2, [[3, 5], [4, 5], [3, 6]]), 'indirect', 10)
+mates(1, 'mate', 4); mates(1, 'cornered', 3); mates(1, 'quietkey', 4)
+mates(2, 'quietkey', 6); mates(2, 'mate', 3); mates(2, 'quietkey', 2, 29); mates(2, 'mate', 1, 29)
+log('pool', pool.length)
+if (pool.length < 90) { log('FAILED: pool too small'); process.exit(1) }
+// ninety by rank: the easiest go to ★2 and so on; within the rank a little variety (no tier of one kind only)
+pool.sort((a, b) => a.difficulty - b.difficulty)
+const chosen = pool.length > 90 ? pool.filter((_, i) => i % (pool.length / 90) < 1).slice(0, 90) : pool
+while (chosen.length < 90) chosen.push(pool[chosen.length])
+const book: Made[] = [...intro.map(p => ({ ...p, tier: 1 }))]
+chosen.forEach((p, i) => book.push({ ...p, tier: 2 + Math.floor(i / 10) }))
+book.forEach((p, i) => { p.id = i + 1; p.seals = sealsOf(p); p.name = nameFor(p.theme); p.score = +(p.tier + p.difficulty / 30).toFixed(2) })
 writeFileSync('src/content/puzzles.json', '[\n' + book.map(p => JSON.stringify(p)).join(',\n') + '\n]\n')
+for (let t = 1; t <= 10; t++) { const ps = book.filter(p => p.tier === t); log('★' + t, 'difficulty', Math.min(...ps.map(p => p.difficulty)).toFixed(1), '..', Math.max(...ps.map(p => p.difficulty)).toFixed(1), ps.map(p => p.theme + (p.goal.type === 'mate' ? 'M' : '') + p.depth).join(' ')) }
 log('wrote', book.length, 'problems')

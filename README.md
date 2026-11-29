@@ -1,6 +1,6 @@
 # 衝 — shou
 
-> 잡지 마라. 부딪쳐라.
+> 모든 수에는 무게가 있다.
 
 Chess, with one change: **captures become collisions.** Pieces have mass, a run-up gives momentum, and the
 outcome is a real one-dimensional relativistic elastic collision. Whatever leaves the board is gone; knock the

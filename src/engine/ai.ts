@@ -28,6 +28,12 @@ function evaluate(p: Pos, side: Side, mode: Mode): number {
     if (dread && ringOf(s) === doomed) w -= (x.kind === 'k' ? 30 : VALUE[x.kind]) * dread // the ring that is about to fall
     v += x.side === side ? w : -w
   }
+  // home walls: a king on its own back rank behind whole wall is safe there; a broken segment behind it is not
+  if (p.walls && !(p.fallen ?? 0)) for (const sd of ['w', 'b'] as Side[]) {
+    const k = kingSq(p, sd); if (k < 0 || rank(k) !== (sd === 'w' ? 0 : 7)) continue
+    let hp = 0; for (const f of [file(k) - 1, file(k), file(k) + 1]) if (f >= 0 && f < 8) hp += p.walls[(sd === 'w' ? 0 : 8) + f]
+    v += (sd === side ? 1 : -1) * (hp - 4) * .12
+  }
   return v
 }
 

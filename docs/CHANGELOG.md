@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.4.0. walls, one principle, a book ranked by difficulty, a player in your hands (2026-11-29)
+- **Home walls** (docs/DESIGN-v1.4.md): a 衝 game starts with a wall behind each first rank, one segment per file. A
+  body driven into it comes back at the same speed; a blow of momentum 8 cracks a segment, 30 breaks it outright, a
+  broken segment is a cliff again. Sides stay open; the walls fall with the outer ring. Measured: after 1.e4 the
+  black replies that allow an immediate queen check fell from 19 of 20 to 0; bot games went from 8:2 for White to 7:7.
+- **One principle for winning**: a king that leaves the board loses; check, mate and 궁지 (every move lets the king
+  fall: it loses) all follow from it, and the lessons and the codex now say so (the codex used to call it a draw).
+- **The problem book, rewritten** after an audit: stars are now the rank of a measured difficulty (indirect and quiet
+  keys, plausible tries, moves that only work together, sacrifices, defenders), economy is strict (no decoys), seals are
+  the same for every kind of problem. Declared bishop moves show and keep their cushion route.
+- **The listening room in your hands**: drag the record onto the player; platter with inertia, hold or spin the record
+  and hear it follow; power, volume, pitch and speed knobs turned by dragging; the gramophone's crank winds a spring
+  that runs down; the camera leans to the part in your hand; the player's case takes the white pieces' colour.
+- **Developer mode**: click the telephone, dial 3757.
+- A valve steam engine on the lab table (flywheel turning); the telephone stands on its base; board coordinates;
+  stomp heat fades; no browser drag, context menu or Tab; codex keeps its scroll; leaderboard wider; Esc ignored while
+  the lift runs; the title board rebuilds with dust and a fresh drop; the pieces crumble when the listening room opens.
+- Slogan: 「모든 수에는 무게가 있다.」 CLAUDE.md for the project.
+
 ## 1.3.0. the machine hall, ranked for everyone, the automaton, alkkagi (2026-11-29)
 - **Fixed: the record players did not load on the live site.** GitHub Pages gzips the sealed files, so content-length was
   the compressed size and the buffer kept trailing zeros; the seal check failed. The chunks are now collected as they

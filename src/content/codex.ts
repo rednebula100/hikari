@@ -20,6 +20,8 @@ const RAW = [
   E(0, 'triple', '삼중 낙하', 3, '한 번의 충돌로 셋', 'Σ 제거 = 3', '한 줄에 늘어선 적은 한 번의 충격에 약하다.'),
   E(0, 'quad', '사중 낙하', 4, '한 번의 충돌로 넷 이상', 'Σ 제거 ≥ 4', '당구에서도 보기 힘든 장면.'),
   E(0, 'push', '밀어내기', 1, '아무것도 떨어지지 않는 충돌', 'Δx > 0, 제거 0', '떨어뜨리지 못해도 자리를 빼앗을 수 있다.'),
+  E(0, 'rebound', '성벽 반동', 1, '첫 줄의 성벽에 기물이 튕겨 나온다', 'v → −v (고정된 벽, 탄성)', '성벽은 움직이지 않는다. 부딪친 기물은 같은 빠르기로 되돌아오고, 벽은 그 충격량을 떠안는다.'),
+  E(0, 'breach', '성벽 붕괴', 2, '성벽 한 칸을 무너뜨린다', 'p ≥ 8 두 번, 또는 p ≥ 30 한 번', '무너진 자리는 다시 낭떠러지다. 그 줄 뒤의 킹은 이제 숨을 곳이 없다.'),
   E(0, 'onestep', '한 칸의 미학', 2, '표적이 정확히 한 칸만 밀린다', 'Δx = 1', '충돌의 세기를 칸 단위로 조절했다.'),
   E(0, 'david', '다윗과 골리앗', 3, '폰으로 퀸이나 킹을 떨어뜨린다', 'm₁ = 1, m₂ ≥ 9', '가장 가벼운 기물이 가장 무거운 기물을 떨어뜨렸다. 연쇄 또는 낭떠러지 덕분이다.'),
   E(0, 'wall', '철벽', 1, '훨씬 무거운 기물에 부딪쳐도 꿈쩍 않는다', 'm₂ ≫ m₁ ⇒ v₂′ ≈ 0', '무거운 표적은 움직임이 반올림되어 제자리에 남는다.'),
@@ -47,7 +49,7 @@ const RAW = [
   E(3, 'check', '첫 체크', 1, '상대 킹을 떨어뜨릴 수 있는 위치', '킹이 위협받음', '衝의 체크: 다음 수에 킹이 판 밖으로 나갈 수 있다.'),
   E(3, 'cliffmate', '낭떠러지 메이트', 2, '체크메이트로 이긴다', '합법수 0, 체크', '어디로 피해도 떨어진다.'),
   E(3, 'ringout', '킹 링아웃', 2, '킹이 판 밖으로 날아간다', '킹 제거 = 승리', '메이트의 마지막 한 수는 실제로 둔다. 킹이 떨어지고 불이 꺼진다.'),
-  E(3, 'stalemate', '스테일메이트', 3, '움직일 수 없지만 체크도 아니다', '합법수 0, 체크 아님', '이겼다고 생각한 순간의 무승부.'),
+  E(3, 'stalemate', '궁지', 3, '어느 수를 두어도 킹이 떨어진다', '안전한 수 0, 체크 아님', '衝은 킹이 떨어져야 끝난다. 둘 곳이 모두 낭떠러지면 둘 수밖에 없고, 떨어진다. 체스였다면 무승부(스테일메이트)였을 자리.'),
   E(3, 'kingcharge', '킹의 돌진', 2, '킹으로 부딪친다', 'm = 10', '가장 무거운 기물. 다만 한 칸밖에 달리지 못한다.'),
   E(3, 'queenfall', '퀸 낙하', 1, '퀸이 판 밖으로', 'm = 9', '가장 강한 기물도 낭떠러지 앞에서는 같다.'),
   E(3, 'promotion', '프로모션', 1, '폰이 끝 줄에 닿는다', 'p → Q', '가장 가벼운 기물이 두 번째로 무거운 기물이 된다.'),
@@ -76,6 +78,7 @@ export function detect(before: Pos, out: Outcome, mover: Side, g: GameTally): st
   const foe = out.removed.filter(x => x.side !== mover), mine = out.removed.filter(x => x.side === mover)
   const attackerPiece = before.board[out.move.from]
   if (out.move.flag === 'e') hit.push('enpassant')
+  if (out.walls?.length) { hit.push('rebound'); if (out.walls.some(w => w.hp === 0)) hit.push('breach') }
   if (out.promoted) hit.push('promotion')
   if (out.removed.some(x => x.kind === 'q')) hit.push('queenfall')
   if (out.shock?.length) { hit.push('shock'); if (out.shock.some(x => x.to === null)) hit.push('shockout') }

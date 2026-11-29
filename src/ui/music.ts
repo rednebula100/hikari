@@ -38,8 +38,11 @@ export class Music {
     return c
   }
   setVolume(v: number) { this.volume = v; this.apply() }
+  /** the record player's own level (its volume knob, and silence when the platter barely turns), 0..1 */
+  private deckLevel = 1
+  setDeckLevel(v: number) { if (Math.abs(v - this.deckLevel) < .01) return; this.deckLevel = v; this.apply(.03) }
   setMuted(m: boolean) { this.muted = m; this.apply() }
-  private apply() { if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, .15) }
+  private apply(k = .15) { if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume * this.deckLevel, this.ctx.currentTime, k) }
   get playing() { return this.want }
 
   /** Ask for a track (0 = fade to silence). The same track keeps playing from where it is. */
@@ -65,6 +68,8 @@ export class Music {
   }
   /** 33 or 45 rpm: the record simply runs faster (and higher), like vinyl. */
   setRate(r: number) {
+    r = Math.max(.0625, Math.min(4, r)) // what a media element accepts; the platter's own speed is followed within it
+    if (Math.abs(r - this.rate) < .004) return
     this.rate = r
     for (const v of this.voices) { v.el.preservesPitch = false; v.el.playbackRate = r }
   }

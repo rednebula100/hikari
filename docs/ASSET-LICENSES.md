@@ -35,6 +35,8 @@ All sounds are synthesized at runtime. No GPL code is used.
 | 「Record Player」 (CGTrader, 사용자 구매) | 청음실 레코드 플레이어 | 판매처 라이선스. 저장소에는 AES-GCM으로 암호화한 파일만 (`public/models/deck-a.bin`) |
 | 「Stewart's Antique Record Player」 | 청음실 축음기 | 작가 라이선스. 암호화 (`deck-b.bin`) |
 | 「Victorian Phone」 | 실험실 소품 | 작가 라이선스. 암호화 (`phone.bin`) |
+| 「Valve Steam Engine」 (STL, 소유자가 받아 제공) | 실험실 소품, 플라이휠이 도는 증기 기관 | 작가 라이선스. 부품을 나눠 재질을 입히고 암호화 (`steam.bin`) |
+| Riyoway 「vinyl-simulator」 | 청음실 플레이어의 상호작용 설계 참고(원반의 움직임이 곧 소리) | MIT, 코드는 가져오지 않고 생각만 따름 |
 | @rulecad/gears 0.3.5 (JoniBach) | 승강기 기어와 치형 계산 (빌드 도구) | MIT |
 | Poly Haven 「Metal Plate」, 「Rusty Metal 04」, 「Blue Metal Plate」 거칠기 | 승강기 통로와 기어 가공 흔적 | CC0 |
 | Gear Animation 2 (DennisH2010, Blendswap) | 검토만 함, 쓰지 않음 (톱니가 맞물리지 않는 장식용 애니메이션) | CC BY 3.0 |

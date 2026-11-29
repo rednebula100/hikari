@@ -2,7 +2,7 @@ import * as T from 'three';
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Lift, OPENING } from './lift';
-import { loadPhone } from './props';
+import { loadPhone, loadSteam } from './props';
 import { loadSet, type ChessSet } from './assets';
 import { Chalk } from './chalk';
 import { Debris } from './physics';
@@ -67,6 +67,8 @@ export class Stage {
   aimZ = -1.4;
   /** Sideways offset of the aim (the title menu sits on the left). Eased. */
   aimX = 0; private aimXNow = 0;
+  /** look above the board (the gramophone's horn stands tall) */
+  aimY = 0;
   private drag?: { x: number; y: number; moved: boolean; button: number };
   private hoverSq = -1;
   // ── performance state ─────────────────────────────────────────────────
@@ -187,6 +189,12 @@ export class Stage {
     this.dusts.push({ pts, obj, plane, y0, y1, t0: performance.now() });
     this.sound.whoosh();
   }
+  /** Every piece, on the board or lying where it fell, crumbles to dust where it stands. */
+  crumbleAll() {
+    if (this.reduced) { for (const [id, o] of [...this.pieces]) { this.scene.remove(o); this.pieces.delete(id); } this.debris.clear(); return; }
+    for (const [id, o] of [...this.pieces]) { this.pieces.delete(id); this.wob.delete(id); this.dissolve(o); }
+    for (const o of this.debris.objects()) this.dissolve(o);
+  }
   private updateDust(now: number) {
     if (this.debris.ready && !this.reduced && !this.flickMode) { // the title's flicking game keeps its pieces
       const inside = (x: number, y: number, z: number) => Math.abs(x) < 4.2 && Math.abs(z) < 4.2 && y > this.surface - .4;
@@ -240,12 +248,79 @@ export class Stage {
     this.buildRoom(box);
     this.chalk = new Chalk(box.max.y - .002); // above the raised frame so margin notes stay visible
     this.coords = this.coordLabels(box);
-    this.scene.add(this.chalk.mesh, this.ghosts, this.flashLight, this.coords);
+    this.buildWalls(box);
+    this.scene.add(this.chalk.mesh, this.ghosts, this.flashLight, this.coords, this.walls);
     this.hoverMesh.rotation.x = -Math.PI / 2; this.hoverMesh.visible = false; this.scene.add(this.hoverMesh);
     this.buildTiles();
     this.buildQuakeTiles();
     this.debris.onImpact = (m, v) => this.sound.thud(m, v);
     setTimeout(() => void this.debris.init(box, this.surface), 400); // after first paint: the WASM engine loads lazily
+  }
+
+  // ── home walls (衝 v1.4): a low parapet of slate behind each first rank, one segment per file ──
+  readonly walls = new T.Group();
+  private wallSegs: T.Mesh[] = [];
+  private wallHp: number[] = [];
+  private wallMats!: { whole: T.Material; cracked: T.Material };
+  private buildWalls(box: T.Box3) {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96; const g = cv.getContext('2d')!;
+    g.fillStyle = '#2a2826'; g.fillRect(0, 0, 256, 96);
+    for (let i = 0; i < 900; i++) { const v = 30 + Math.random() * 26; g.fillStyle = `rgb(${v},${v - 2},${v - 4})`; g.fillRect(Math.random() * 256, Math.random() * 96, 2, 2); }
+    const stone = new T.CanvasTexture(cv); stone.colorSpace = T.SRGBColorSpace;
+    const cr = document.createElement('canvas'); cr.width = 256; cr.height = 96; const h = cr.getContext('2d')!;
+    h.drawImage(cv, 0, 0); h.strokeStyle = 'rgba(255,170,90,.95)'; h.lineWidth = 2.2; h.lineCap = 'round';
+    for (let k = 0; k < 4; k++) { let x = 40 + Math.random() * 176, y = 0; h.beginPath(); h.moveTo(x, y); while (y < 96) { x += (Math.random() - .5) * 34; y += 8 + Math.random() * 14; h.lineTo(x, y); } h.stroke(); }
+    const crack = new T.CanvasTexture(cr); crack.colorSpace = T.SRGBColorSpace;
+    this.wallMats = {
+      whole: new T.MeshStandardMaterial({ map: stone, roughness: .78, metalness: .05 }),
+      cracked: new T.MeshStandardMaterial({ map: crack, roughness: .82, metalness: .05, emissive: 0xff7a2a, emissiveMap: crack, emissiveIntensity: .35 }),
+    };
+    const cap = new T.MeshStandardMaterial({ color: 0xb08a4a, metalness: .95, roughness: .3 });
+    const W = .96, H = .3, D = .2, y0 = box.max.y - .01, zOff = 4 + .2;
+    for (let i = 0; i < 16; i++) {
+      const f = i % 8, white = i < 8;
+      const seg = new T.Mesh(new T.BoxGeometry(W, H, D), this.wallMats.whole);
+      seg.position.set(X(f), y0 + H / 2, white ? -zOff : zOff); seg.castShadow = seg.receiveShadow = true;
+      const top = new T.Mesh(new T.BoxGeometry(W, .035, D + .03), cap); top.position.y = H / 2 + .017; seg.add(top);
+      seg.userData.home = seg.position.clone();
+      this.walls.add(seg); this.wallSegs.push(seg); this.wallHp.push(2);
+    }
+    this.walls.visible = false;
+  }
+  /** Show the walls as the position has them (none: hidden). Newly broken segments crumble off the board. */
+  setWalls(w: number[] | undefined, animate = false) {
+    this.walls.visible = !!w && w.some(x => x > 0) || (!!w && animate);
+    if (!w) { this.walls.visible = false; return; }
+    w.forEach((hp, i) => {
+      const seg = this.wallSegs[i], was = this.wallHp[i];
+      if (animate && hp < was && hp === 0) this.breakWall(seg);
+      else if (!animate || hp > 0) { seg.visible = hp > 0; seg.position.copy(seg.userData.home as T.Vector3); seg.rotation.set(0, 0, 0); }
+      seg.material = hp === 1 ? this.wallMats.cracked : this.wallMats.whole;
+      this.wallHp[i] = hp;
+    });
+    this.shadowDirty = true;
+  }
+  /** A segment gives way: it tips outward and goes over the edge in pieces (real bodies), with dust. */
+  private breakWall(seg: T.Mesh) {
+    const out = seg.position.z < 0 ? -1 : 1, base = seg.getWorldPosition(new T.Vector3());
+    seg.visible = false;
+    this.sound.thud(6, 6); this.sound.whoosh();
+    if (this.reduced || !this.debris.ready) return;
+    for (let k = 0; k < 3; k++) {
+      const chunk = new T.Mesh(new T.BoxGeometry(.3 + Math.random() * .1, .22, .18), this.wallMats.cracked);
+      chunk.position.set(base.x + (k - 1) * .3, base.y + .05, base.z); chunk.castShadow = true; this.scene.add(chunk);
+      const hx = .17, hy = .11, hz = .09, hull = new Float32Array([-hx, -hy, -hz, hx, -hy, -hz, -hx, hy, -hz, hx, hy, -hz, -hx, -hy, hz, hx, -hy, hz, -hx, hy, hz, hx, hy, hz]);
+      this.debris.throw(chunk, hull, new T.Vector3((Math.random() - .5) * 1.5, 1.4 + Math.random(), out * (2.5 + Math.random() * 1.5)), 2);
+    }
+  }
+  /** A body struck the wall: the segment shudders, a flash, a dull knock. */
+  private wallStrike(at: T.Vector3, p: number) {
+    let best: T.Mesh | null = null, d = Infinity;
+    for (const seg of this.wallSegs) { if (!seg.visible) continue; const e = seg.getWorldPosition(new T.Vector3()).distanceTo(at); if (e < d) { d = e; best = seg; } }
+    this.sound.thud(8, Math.min(9, 2 + p / 6)); this.flash(at.clone().setY(this.surface + .35), Math.min(9, 3 + p / 8));
+    if (!best || this.reduced) return;
+    const seg = best, home = (seg.userData.home as T.Vector3).clone(), out = seg.position.z < 0 ? -1 : 1, amp = Math.min(.06, .012 + p / 900);
+    void this.tween(260, u => { seg.position.z = home.z + out * amp * Math.sin(u * Math.PI * 3) * (1 - u); });
   }
 
   /** Files and ranks engraved into the frame, read like a tournament board: upright for the side the camera sits on. */
@@ -321,19 +396,28 @@ export class Stage {
     this.floor.add(table); this.lab.add(this.floor);
     // a Victorian telephone at the far corner of the table, just inside the lamp's reach
     void loadPhone().then(p => {
-      const k = 21; p.scale.setScalar(k);
-      const b = new T.Box3().setFromObject(p);
-      p.position.set(-12.2, box.min.y - b.min.y, 9.4); p.rotation.y = Math.PI + .62;
-      this.lab.add(p); this.shadowDirty = true;
+      const k = 21; p.scale.setScalar(k); p.rotation.y = Math.PI + .62; p.updateMatrixWorld(true);
+      // stand it on its base plate (the widest part): one small cylinder of the model hangs below the base, and
+      // standing on that left the telephone hovering over the table
+      let base: T.Box3 | null = null, area = 0;
+      p.traverse(o => { if ((o as T.Mesh).isMesh) { const bb = new T.Box3().setFromObject(o), a2 = (bb.max.x - bb.min.x) * (bb.max.z - bb.min.z); if (a2 > area && bb.max.y - bb.min.y < 1) { area = a2; base = bb; } } });
+      const b = base ?? new T.Box3().setFromObject(p);
+      p.position.set(-12.2, box.min.y - (b as T.Box3).min.y, 9.4);
+      this.lab.add(p); this.phone = p; this.shadowDirty = true;
     }).catch(e => console.warn('phone', e));
+    // a valve steam engine on the other near corner: its flywheel idles, and runs hard while the lift moves
+    void loadSteam().then(({ obj, fly }) => {
+      obj.scale.setScalar(.14); obj.rotation.set(Math.PI, 0, 0); obj.rotateOnWorldAxis(new T.Vector3(0, 1, 0), -.5); obj.updateMatrixWorld(true); // the CAD file stands upside down
+      const b = new T.Box3().setFromObject(obj);
+      obj.position.set(13.2, box.min.y - b.min.y, 9.4);
+      this.lab.add(obj); this.steamFly = fly; this.shadowDirty = true;
+    }).catch(e => console.warn('steam', e));
     // brass rulers along the cliff edges (they ride the platform with the board)
     const brass = new T.MeshStandardMaterial({ color: 0xb08a4a, metalness: .95, roughness: .28 });
     const inner = (box.max.x - box.min.x) / 2 + .07, outer = inner + .22;
     this.lift = new Lift(box.min.y, outer, table.material as T.Material);
     this.lab.add(this.lift.group);
-    // a brass seam round the opening: the only hint that the floor is a door
-    const seam = new T.Mesh(new T.RingGeometry(OPENING, OPENING + .07, 128, 1), brass);
-    seam.rotation.x = -Math.PI / 2; seam.position.y = box.min.y + .001; this.floor.add(seam);
+
     const ring = new T.Shape(); ring.moveTo(-outer, -outer); ring.lineTo(outer, -outer); ring.lineTo(outer, outer); ring.lineTo(-outer, outer); ring.closePath();
     const hole = new T.Path(); hole.moveTo(-inner, -inner); hole.lineTo(-inner, inner); hole.lineTo(inner, inner); hole.lineTo(inner, -inner); hole.closePath(); ring.holes.push(hole);
     const rulers = new T.Mesh(new T.ExtrudeGeometry(ring, { depth: .05, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelSegments: 2 }), brass);
@@ -346,7 +430,7 @@ export class Stage {
       const [x, z] = side === 0 ? [u, -w] : side === 1 ? [u, w] : side === 2 ? [-w, u] : [w, u];
       o.position.set(x, box.min.y + .064, z); o.rotation.y = side < 2 ? 0 : Math.PI / 2; o.scale.set(1, 1, len); o.updateMatrix(); ticks.setMatrixAt(n++, o.matrix);
     }
-    this.floor.add(ticks); this.rulers.push(ticks);
+    this.floor.add(ticks); this.rulers.push(ticks, this.walls);
     // blackboard far behind Black: the match is written up as it happens
     const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 1024;
     const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace;
@@ -382,7 +466,8 @@ export class Stage {
   sync(pos: Pos, bump = true) {
     this.shadowDirty = true;
     this.setFallen(pos.fallen ?? 0);
-    if (bump) { this.epoch++; this.railLight(false, []); this.camOverride = null; this.debris.clear(); this.debris.max = 14; }
+    this.setWalls(pos.walls);
+    if (bump) { for (const h of this.heat.values()) this.scene.remove(h.mesh); this.heat.clear(); this.epoch++; this.railLight(false, []); this.camOverride = null; this.debris.clear(); this.debris.max = 14; }
     const live = new Set<string>();
     pos.board.forEach((p, s) => {
       if (!p) return;
@@ -490,7 +575,9 @@ export class Stage {
       for (const v of out.removed) { const vo = this.pieces.get(v.id); if (vo) { this.sound.clack(MASS[v.kind] + MASS[m.kind], 1); await this.sink(vo); } }
     }
     if (out.shock?.length && epoch === this.epoch) await this.playShock(m.to, out.shock);
+    if (out.walls?.length && epoch === this.epoch) this.setWalls(after.walls, true);
     if (out.collapse?.length && epoch === this.epoch) for (const c of out.collapse) await this.playCollapse(c.ring, c.gone);
+    if (out.collapse?.length && epoch === this.epoch) this.setWalls(after.walls, true);
     if (epoch !== this.epoch) return; // the board was replaced meanwhile (e.g. title demo skipped)
     this.sound.settle();
     this.sync(after, false);
@@ -589,7 +676,7 @@ export class Stage {
     this.flashScreen();
     // 3. replay one turn of the simulation with a slow-motion time warp
     const P = this.reduced ? 500 : 1700, strobeDt = 1 / 12;
-    let nextStrobe = 0, contactIx = 0;
+    let nextStrobe = 0, contactIx = 0, wallIx = 0;
     const exited = new Set<string>();
     const lastExposure = new Map<string, T.Vector3>();
     const pos = (id: string, t: number) => {
@@ -610,6 +697,10 @@ export class Stage {
         const k = beta > .55 ? 1 / gamma(v) : 1;
         o.scale.set(sx ? k : 1, 1, sz ? k : 1);
         if (tr.exit && t >= tr.exit.t) { exited.add(tr.id); this.fall(o, step.clone().multiplyScalar(Math.sign(tr.exit.v)), Math.abs(tr.exit.v)); }
+      }
+      while (wallIx < cl.sim.walls.length && cl.sim.walls[wallIx].t <= t) {
+        const w = cl.sim.walls[wallIx++];
+        this.wallStrike(at(w.end === 'hi' ? cl.line.length - .5 : -.5), w.p);
       }
       while (contactIx < cl.sim.contacts.length && cl.sim.contacts[contactIx].t <= t) {
         const c = cl.sim.contacts[contactIx++];
@@ -1075,7 +1166,7 @@ export class Stage {
         else this.pitch = Math.min(1.45, Math.max(.03, this.pitch + dy));
         return;
       }
-      c.style.cursor = this.overLamp(e.clientX, e.clientY) ? 'pointer' : '';
+      c.style.cursor = this.overLamp(e.clientX, e.clientY) || this.overPhone(e.clientX, e.clientY) ? 'pointer' : '';
       const s = this.pick(e.clientX, e.clientY);
       if (s !== this.hoverSq) { this.hoverSq = s; this.onHover(s); }
     });
@@ -1088,11 +1179,23 @@ export class Stage {
       }
       const d = this.drag; this.drag = undefined; if (!d || d.moved) return;
       if (d.button === 0 && this.overLamp(e.clientX, e.clientY)) { this.setMood(!this.mood.goal); return; }
+      if (d.button === 0 && this.overPhone(e.clientX, e.clientY)) { this.onPhone(); return; }
       if (this.spectate) return; // looking around, not playing
       this.onSquare(this.pick(e.clientX, e.clientY), d.button);
     });
     c.addEventListener('pointerleave', () => { this.hoverSq = -1; this.onHover(-1); });
     c.addEventListener('wheel', e => { e.preventDefault(); if (this.camLocked) return; this.dist = this.spectate ? Math.min(170, Math.max(8, this.dist * Math.exp(Math.sign(e.deltaY) * .1))) : Math.min(32, Math.max(11, this.dist * Math.exp(Math.sign(e.deltaY) * .07))); }, { passive: false });
+  }
+  /** the telephone on the table (it rings through to the developer's line) */
+  phone: T.Object3D | null = null;
+  /** the steam engine's flywheel (turned every frame: idling, or driving while the lift runs) */
+  steamFly: T.Object3D | null = null;
+  onPhone: () => void = () => {};
+  private overPhone(x: number, y: number) {
+    if (this.world !== 'lab' || !this.phone || !this.phone.visible) return false;
+    const r = this.renderer.domElement.getBoundingClientRect(), ray = new T.Raycaster();
+    ray.setFromCamera(new T.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.camera);
+    return ray.intersectObject(this.phone, true).length > 0;
   }
   private overLamp(x: number, y: number) {
     if (this.world !== 'lab' || !this.lampHit) return false;
@@ -1137,7 +1240,7 @@ export class Stage {
   }
   /** The side of the table the player sits on (0 = White's side, π = Black's). */
   homeYaw = 0;
-  resetCamera() { this.yaw = this.homeYaw; this.pitch = .9; this.dist = 21.5; }
+  resetCamera() { this.yaw = this.homeYaw; this.pitch = .9; this.dist = 21.5; this.aimY = 0; }
   /** Lowest camera pitch the current world allows (the ship's deckhouses stand around the board). */
   camFloor = 0;
   camFar = Infinity;
@@ -1325,7 +1428,7 @@ export class Stage {
     const yaw = this.yaw + breathe + .62 * u, pitch = sp ? this.pitch : Math.max(this.camFloor, this.pitch - .45 * u), dist = sp ? this.dist : Math.min(this.camFar, this.dist) * (1 + .1 * u);
     const seat = this.tmpA.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist);
     this.aimXNow += (this.aimX - this.aimXNow) * Math.min(1, dt / 220);
-    const aim = this.tmpB.set(this.aimXNow * (1 - u), -1.5 * u + this.spec.tilt * dist * .9, this.aimZ * (1 - u) + .2 * u);
+    const aim = this.tmpB.set(this.aimXNow * (1 - u), this.aimY * (1 - u) - 1.5 * u + this.spec.tilt * dist * .9, this.aimZ * (1 - u) + .2 * u);
     if (this.camOverride) {
       this.camOverride.k = Math.min(1, this.camOverride.k + dt / 380);
       const k = ease(this.camOverride.k);
@@ -1338,7 +1441,13 @@ export class Stage {
     this.camera.lookAt(this.look);
     // dust drifts in the lamp light; heat glows and fades
     if (this.dust) { this.dust.rotation.y += dt * .00003; (this.dust.material as T.PointsMaterial).opacity = .45 + .1 * Math.sin(now / 900); }
-    for (const h of this.heat.values()) (h.mesh.material as T.MeshBasicMaterial).opacity = h.level * (.55 + .08 * Math.sin(now / 120));
+    // the heat of a stomp leaves the square in about two seconds (it used to wait for the next move, and stayed)
+    if (this.steamFly && this.world === 'lab') { const lifting = this.lift?.h < -.001; this.steamFly.rotation.z -= dt / 1000 * (lifting ? 9 : 1.1); }
+    for (const [sq, h] of this.heat) {
+      h.level -= dt / 2200;
+      if (h.level <= 0) { this.scene.remove(h.mesh); this.heat.delete(sq); continue; }
+      (h.mesh.material as T.MeshBasicMaterial).opacity = Math.min(1, h.level) * (.55 + .08 * Math.sin(now / 120));
+    }
     for (const g of this.ghosts.children) g.visible = true;
     this.chalk?.update(dt);
     for (const [id, st] of this.stale) {
@@ -1351,7 +1460,7 @@ export class Stage {
     let ticking = false;
     for (const f of this.tickers) ticking = f(dt / 1000) || ticking;
     if (ticking) this.shadowDirty = true;
-    const moving = ticking || this.anims.length > 0 || physics || rocking || quaking || dropping || crumbling || sp || this.camOverride !== null || this.chalk?.busy || u !== goal
+    const moving = this.heat.size > 0 || ticking || this.anims.length > 0 || physics || rocking || quaking || dropping || crumbling || sp || this.camOverride !== null || this.chalk?.busy || u !== goal
       || this.camera.position.distanceToSquared(seat) > 1e-4 || now - this.lastInput < 1500;
     this.frame++;
     if (this.shadowDirty || this.anims.length) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; }

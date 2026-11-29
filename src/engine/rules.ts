@@ -17,6 +17,11 @@ export interface Pos {
   full: number
   /** 衝 collapse: how many outer rings have fallen away (0 = full board) */
   fallen?: number
+  /**
+   * 衝 home walls: the back edge of each side's first rank, one segment per file (white a1..h1, then black a8..h8),
+   * 2 = whole, 1 = cracked, 0 = broken. Absent = no walls (problems, lessons, classic).
+   */
+  walls?: number[]
 }
 export type Flag = 'n' | 'c' | 'e' | 'k' | 'q' | 'd'
 /** `via`: the edge square where a bishop's cushion shot reflects (衝 only). */
@@ -42,9 +47,26 @@ export interface Outcome {
   shock?: { id: string; from: number; to: number | null }[]
   clash?: Clash
   promoted?: Kind
+  /** wall segments struck this move: index into Pos.walls, the blow's momentum, the segment's state after */
+  walls?: { seg: number; p: number; hp: number }[]
 }
 
 export const MASS: Record<Kind, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 10 }
+/**
+ * 衝 home walls. A blow of at least WALL_CRACK (momentum, mass × squares per turn, relativistic) costs a segment one
+ * step (whole → cracked → broken), one of WALL_BREAK or more costs both at once; the wall still turns that body back.
+ * A pawn or a pushed bishop barely marks it; a queen's run or a king driven into it does.
+ */
+export const WALL_CRACK = 8, WALL_BREAK = 30
+/** The starting position of a 衝 game: the full set, home walls whole. */
+export const START_WALLS = Array(16).fill(2)
+/** Which wall segment stops a body leaving square `s` in the step (df, dr), if any (index into Pos.walls). */
+export function wallAt(p: Pos, s: number, dr: number): number {
+  if (!p.walls || (p.fallen ?? 0) > 0) return -1
+  if (dr < 0 && rank(s) === 0) return file(s)
+  if (dr > 0 && rank(s) === 7) return 8 + file(s)
+  return -1
+}
 /** 衝 abilities: the heaviest piece a knight can crush, and the heaviest its landing shock can shift. */
 export const STOMP_MAX = 3, SHOCK_MAX = 5
 /** Direction of travel at the target (after a cushion reflection if any). */
@@ -71,6 +93,8 @@ export const cheb = (a: number, b: number) => Math.max(Math.abs(file(a) - file(b
 export const name = (s: number) => 'abcdefgh'[file(s)] + (rank(s) + 1)
 export const parse = (s: string) => sq(s.charCodeAt(0) - 97, Number(s[1]) - 1)
 export const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+/** A 衝 game's start: the same set, home walls whole (v1.4). */
+export const START_CLASH = START + ' #2222222222222222'
 
 const N_STEPS = [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]]
 const K_STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
@@ -79,8 +103,8 @@ const B_DIRS = [[1, 1], [1, -1], [-1, 1], [-1, -1]]
 
 // ── FEN ──────────────────────────────────────────────────────────────────
 export function fromFen(fen: string): Pos {
-  const tokens = fen.trim().split(/\s+/), tilde = tokens.find(t => t.startsWith('~'))
-  const [placement, turn, cast, ep, half, full] = tokens.filter(t => !t.startsWith('~'))
+  const tokens = fen.trim().split(/\s+/), tilde = tokens.find(t => t.startsWith('~')), hash = tokens.find(t => t.startsWith('#'))
+  const [placement, turn, cast, ep, half, full] = tokens.filter(t => !t.startsWith('~') && !t.startsWith('#'))
   const board: (Piece | null)[] = Array(64).fill(null)
   placement.split('/').forEach((row, i) => {
     let f = 0
@@ -95,7 +119,8 @@ export function fromFen(fen: string): Pos {
   })
   const c = cast ?? '-'
   return { board, turn: (turn ?? 'w') as Side, castling: { K: c.includes('K'), Q: c.includes('Q'), k: c.includes('k'), q: c.includes('q') },
-    ep: ep && ep !== '-' ? parse(ep) : -1, half: Number(half ?? 0), full: Number(full ?? 1), ...(tilde ? { fallen: Number(tilde.slice(1)) } : {}) }
+    ep: ep && ep !== '-' ? parse(ep) : -1, half: Number(half ?? 0), full: Number(full ?? 1), ...(tilde ? { fallen: Number(tilde.slice(1)) } : {}),
+    ...(hash && /^#[0-2]{16}$/.test(hash) ? { walls: hash.slice(1).split('').map(Number) } : {}) }
 }
 export function toFen(p: Pos, counters = true): string {
   const rows: string[] = []
@@ -113,10 +138,12 @@ export function toFen(p: Pos, counters = true): string {
   // like chess.js / FEN practice: print the e.p. square only when an e.p. capture is legal
   const epOk = p.ep >= 0 && legal(p, 'classic').some(m => m.flag === 'e')
   const base = rows.join('/') + ' ' + p.turn + ' ' + c + ' ' + (epOk ? name(p.ep) : '-')
-  const tail = p.fallen ? ' ~' + p.fallen : ''
+  const tail = (p.fallen ? ' ~' + p.fallen : '') + (p.walls ? ' #' + p.walls.join('') : '')
   return (counters ? base + ' ' + p.half + ' ' + p.full : base) + tail
 }
-export const clone = (p: Pos): Pos => ({ ...p, board: p.board.slice(), castling: { ...p.castling } })
+export const clone = (p: Pos): Pos => ({ ...p, board: p.board.slice(), castling: { ...p.castling }, ...(p.walls ? { walls: p.walls.slice() } : {}) })
+/** A position with its home walls whole (a 衝 game starts so). */
+export const withWalls = (p: Pos): Pos => ({ ...p, walls: START_WALLS.slice() })
 export const kingSq = (p: Pos, s: Side) => p.board.findIndex(x => x?.side === s && x.kind === 'k')
 
 // ── attacks (orthodox geometry) ──────────────────────────────────────────
@@ -269,7 +296,15 @@ export function make(p0: Pos, m: Move, mode: Mode, opts: { newton?: boolean } = 
     }
     const bodies = line.filter(s => b[s]).map(s => ({ id: b[s]!.id, mass: massOf(s), s: idx(s), v: 0 }))
     bodies.push({ id: mover.id, mass: MASS[mover.kind], s: idx(m.to) - 1, v: speed })
-    const sim = simulateLine(bodies, line.length, 1, { newton: opts.newton })
+    // a home wall at either end of the line turns bodies back instead of letting them fall
+    const segLo = wallAt(p, line[0], -dr), segHi = wallAt(p, line[line.length - 1], dr)
+    const wall = { lo: segLo >= 0 && (p.walls![segLo] ?? 0) > 0, hi: segHi >= 0 && (p.walls![segHi] ?? 0) > 0 }
+    const sim = simulateLine(bodies, line.length, 1, { newton: opts.newton, wall })
+    for (const w of sim.walls) {
+      const seg = w.end === 'lo' ? segLo : segHi, before = p.walls![seg]
+      const cost = w.p >= WALL_BREAK ? 2 : w.p >= WALL_CRACK ? 1 : 0
+      if (cost) { p.walls![seg] = Math.max(0, before - cost); (out.walls ??= []).push({ seg, p: w.p, hp: p.walls![seg] }) }
+    }
     const pieces = new Map<string, Piece>([[mover.id, mover]])
     const origin = new Map<string, number>([[mover.id, m.from]])
     for (const s of line) if (b[s]) { pieces.set(b[s]!.id, b[s]!); origin.set(b[s]!.id, s); b[s] = null }
@@ -296,7 +331,10 @@ export function make(p0: Pos, m: Move, mode: Mode, opts: { newton?: boolean } = 
       const s1 = sq(f1, r1), y = b[s1]
       if (!y || y.side === me || MASS[y.kind] > SHOCK_MAX) continue
       const f2 = f1 + u, r2 = r1 + w
-      if (!on(f2, r2)) { b[s1] = null; out.removed.push(y); revoke(p, s1, y); shock.push({ id: y.id, from: s1, to: null }); reset = true; continue }
+      if (!on(f2, r2)) {
+        const seg = wallAt(p, s1, w); if (seg >= 0 && (p.walls![seg] ?? 0) > 0) continue // the wall holds it
+        b[s1] = null; out.removed.push(y); revoke(p, s1, y); shock.push({ id: y.id, from: s1, to: null }); reset = true; continue
+      }
       const s2 = sq(f2, r2)
       if (b[s2]) continue
       b[s2] = y; b[s1] = null; revoke(p, s1, y); shock.push({ id: y.id, from: s1, to: s2 })
@@ -312,6 +350,7 @@ export function make(p0: Pos, m: Move, mode: Mode, opts: { newton?: boolean } = 
       const k = p.fallen ?? 0, gone: { id: string; sq: number }[] = []
       for (let s2 = 0; s2 < 64; s2++) if (ringOf(s2) === k && b[s2]) { out.removed.push(b[s2]!); gone.push({ id: b[s2]!.id, sq: s2 }); revoke(p, s2, b[s2]); b[s2] = null }
       p.fallen = k + 1; (out.collapse ??= []).push({ ring: k, gone })
+      if (k === 0 && p.walls) p.walls = p.walls.map(() => 0) // the walls went with the outer ring
       if (gone.length) p.half = 0
       if (p.ep >= 0 && ringOf(p.ep) <= k) p.ep = -1
     }
@@ -356,7 +395,8 @@ export function status(p: Pos, mode: Mode, history: readonly string[] = []): Sta
   if (!wk || !bk) return { over: true, result: !wk && !bk ? '1/2-1/2' : wk ? '1-0' : '0-1', reason: 'collapse' }
   if (!legal(p, mode).length) {
     if (inCheck(p, mode)) return { over: true, result: p.turn === 'w' ? '0-1' : '1-0', reason: 'checkmate' }
-    // 衝: a king that cannot move anywhere without falling has been cornered — it loses (draughts-style)
+    // 衝 is won by the king leaving the board, so a side whose every move would let its king fall must still move,
+    // and falls: 궁지 (no safe square) loses, as it would under king-capture rules. Classic chess keeps its draw.
     if (mode === 'clash') return { over: true, result: p.turn === 'w' ? '0-1' : '1-0', reason: 'stalemate' }
     return { over: true, result: '1/2-1/2', reason: 'stalemate' }
   }

@@ -2,7 +2,7 @@
 //   PORT=2599 RANKED_DEV=1 npm start   then   npx tsx test/e2e.ts http://127.0.0.1:2599
 // Two clients queue, get matched, play a few moves, one offers a draw that is declined, then resigns.
 import { Client } from '../../node_modules/@colyseus/sdk/build/index.mjs'
-import { START, fromFen, legal, make, type Side } from '../../src/engine/rules.ts'
+import { START_CLASH as START, fromFen, legal, make, type Side } from '../../src/engine/rules.ts'
 
 const url = process.argv[2] ?? 'http://127.0.0.1:2599'
 const log = (...a: unknown[]) => console.log(...a)

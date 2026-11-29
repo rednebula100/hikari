@@ -27,13 +27,20 @@ test('sound: every target problem has exactly one solution and nothing shorter w
   }
 })
 
-/** Tries: first moves that do something (hit, land, push) but are not the key. */
+/** Plausible tries: first moves other than the key that touch the goal (their collision line runs through a target,
+ *  or they move or take one; any black piece for a drop goal). Decoys that only make some move happen do not count. */
 function tries(fen: string, depth: number, g: Goal): number {
   const start = fromFen(fen)
   const s = solveTarget(fen, depth, g)
   if (s.solutions !== 1) return -1
   const key = s.solution![0]
-  return new Set(targetMoves(start).filter(m => { const o = targetStep(start, m).out; return uci(m) !== key && !!(o.clash || o.stomp || o.removed.length || o.shock?.length) }).map(uci)).size
+  const ids = g.type === 'target' ? new Set(g.squares.map(q => start.board[q]!.id)) : null
+  const isT = (id: string) => (ids ? ids.has(id) : id.startsWith('b'))
+  return new Set(targetMoves(start).filter(m => {
+    if (uci(m) === key) return false
+    const o = targetStep(start, m).out
+    return o.removed.some(x => isT(x.id)) || (!!o.stomp && isT(o.stomp.victim.id)) || !!o.shock?.some(x => isT(x.id)) || (!!o.clash && [...o.clash.moved.keys()].some(isT))
+  }).map(uci)).size
 }
 
 /** What the solution does: contacts in its collisions and pieces it removes (the idea a piece can be needed for). */
@@ -73,6 +80,26 @@ test('mate problems: one key, and it mates against the engine defence', () => {
   }
 })
 
-test('★4 problems really are Newton traps', () => {
-  for (const p of book.filter(p => p.tier === 4)) assert.ok(p.newton, `No. ${p.id}`)
+test('Newton problems really are Newton traps', () => {
+  for (const p of book.filter(p => (p as { theme?: string }).theme === 'newton')) assert.ok(p.newton, `No. ${p.id}`)
+})
+
+test('the stars follow measured difficulty: from ★2 on, no tier is easier than the one before', () => {
+  const d = (t: number) => book.filter(p => p.tier === t).map(p => (p as { difficulty?: number }).difficulty ?? 0)
+  for (let t = 3; t <= 10; t++) assert.ok(Math.min(...d(t)) >= Math.max(...d(t - 1)) - 1e-9, `★${t} overlaps ★${t - 1}`)
+})
+
+test('declared bishop routes match the engine: every straight and cushion route of a lone bishop on an empty board', async () => {
+  const { declRoutes } = await import('../src/content/puzzle.ts')
+  const { pseudo, fromFen, name } = await import('../src/engine/rules.ts')
+  for (let from = 0; from < 64; from++) {
+    const b = Array(64).fill(null); b[from] = { id: 'wb', side: 'w', kind: 'b' }
+    const p = { ...fromFen('8/8/8/8/8/8/8/8 w - - 0 1'), board: b }
+    const engine = new Set(pseudo(p, 'clash').map(m => m.to + '@' + (m.via ?? '-')))
+    const mine = new Set<string>()
+    for (let to = 0; to < 64; to++) if (to !== from) for (const d of declRoutes(from, to, 'b')) mine.add(d.to + '@' + (d.via ?? '-'))
+    // the engine prefers the straight line: a cushion to a square the bishop also reaches directly is not offered
+    for (const k of engine) assert.ok(mine.has(k), name(from) + ' engine route ' + k + ' missing')
+    for (const k of mine) if (!engine.has(k)) { const to = Number(k.split('@')[0]); assert.ok(engine.has(to + '@-'), name(from) + ' extra route ' + k) }
+  }
 })
