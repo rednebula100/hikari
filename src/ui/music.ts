@@ -33,6 +33,7 @@ export class Music {
     const c = this.context(); if (!c) return null
     this.ctx = c
     this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : this.volume; this.master.connect(c.destination)
+    this.toneChain()
     this.timer = window.setInterval(() => this.watch(), 250)
     return c
   }
@@ -66,6 +67,34 @@ export class Music {
   setRate(r: number) {
     this.rate = r
     for (const v of this.voices) { v.el.preservesPitch = false; v.el.playbackRate = r }
+  }
+  /** How the music is heard: straight, or through an acoustic gramophone (mono, a horn's narrow band and its
+   *  resonance, a little saturation, and the wow and flutter of a hand-wound motor). */
+  private tone: 'clean' | 'antique' = 'clean'
+  private chain: AudioNode[] = []
+  private wow = 0
+  setTone(kind: 'clean' | 'antique') { if (kind === this.tone) return; this.tone = kind; this.toneChain() }
+  private toneChain() {
+    const c = this.ctx, m = this.master; if (!c || !m) return
+    m.disconnect(); for (const n of this.chain) n.disconnect(); this.chain = []
+    clearInterval(this.wow); this.wow = 0
+    if (this.tone === 'clean') { m.connect(c.destination); return }
+    const mono = c.createGain(); mono.channelCount = 1; mono.channelCountMode = 'explicit'; mono.channelInterpretation = 'speakers'
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 320; hp.Q.value = .8
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3600; lp.Q.value = .9
+    const horn = c.createBiquadFilter(); horn.type = 'peaking'; horn.frequency.value = 1150; horn.Q.value = 1.4; horn.gain.value = 6
+    const body = c.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 520; body.Q.value = 2; body.gain.value = 3
+    const shaper = c.createWaveShaper(), curve = new Float32Array(1024)
+    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(x * 1.8) / Math.tanh(1.8) }
+    shaper.curve = curve; shaper.oversample = '2x'
+    const out = c.createGain(); out.gain.value = 1.15
+    m.connect(mono); mono.connect(hp); hp.connect(lp); lp.connect(horn); horn.connect(body); body.connect(shaper); shaper.connect(out); out.connect(c.destination)
+    this.chain = [mono, hp, lp, horn, body, shaper, out]
+    const t0 = performance.now()
+    this.wow = window.setInterval(() => {
+      const t = (performance.now() - t0) / 1000, k = 1 + .0035 * Math.sin(t * Math.PI * 2 * .55) + .0012 * Math.sin(t * Math.PI * 2 * 5.7)
+      for (const v of this.voices) if (v.once) v.el.playbackRate = this.rate * k
+    }, 40)
   }
   /** Fade everything out over `s` seconds (the ending's blackout). */
   stop(s = FADE) { this.want = 0; for (const v of this.voices) this.fadeOut(v, s) }

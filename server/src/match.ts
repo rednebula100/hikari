@@ -151,7 +151,8 @@ export class MatchRoom extends Room {
     if (this.over) return
     this.over = true; this.chess.hold(); this.firstMoveTimer?.clear()
     this.broadcast('end', { result: 'aborted', reason })
-    await recordAbort({ id: this.roomId, tc: this.o.tc, reason, moves: this.moves, startedAt: this.startedAt, endedAt: Date.now(), white: this.o.white, black: this.o.black })
+    try { await recordAbort({ id: this.roomId, tc: this.o.tc, reason, moves: this.moves, startedAt: this.startedAt, endedAt: Date.now(), white: this.o.white, black: this.o.black }) }
+    catch (e) { console.error('recordAbort failed', e) }
     this.clock_(5_000, () => this.disconnect())
   }
 

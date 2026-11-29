@@ -123,4 +123,15 @@ export class Sound {
     g.gain.value = 0; g.gain.setTargetAtTime(.006, c.currentTime, .5); o.connect(g); g.connect(this.out); o.start();
     this.motorHum = { o, g };
   }
+  // ── the clockwork lift ──
+  /** Two bolts drawn back (or shot home): the platform is unlocked / locked. */
+  bolts() { this.tone(140, .09, 'square', .05, { glide: 90 }); this.noise(.05, .1, { from: 2200, to: 900, q: 1.5 }); this.tone(120, .1, 'square', .045, { glide: 80, delay: .13 }); this.noise(.05, .09, { from: 2000, to: 800, q: 1.5, delay: .13 }); }
+  /** A tooth of the great wheel going past: a small metallic tick, brighter as the lift runs faster. */
+  gearTick(speed: number) { const v = Math.min(1, speed * 18); this.noise(.012, .01 + .02 * v, { from: 3800 + 1200 * Math.random(), to: 2600, q: 6, attack: .001 }); }
+  /** Brake shoes and the platform settling. */
+  brake() { this.noise(.35, .05, { from: 1400, to: 300, q: 2.5, attack: .02 }); this.tone(55, .3, 'sine', .12, { delay: .25 }); }
+  /** The winding crank's ratchet. */
+  crank() { for (let i = 0; i < 9; i++) this.noise(.015, .035, { from: 3000, to: 1800, q: 4, delay: i * .17 }); }
+  /** A small switch or knob. */
+  switch() { this.tone(900, .02, 'square', .02); this.noise(.02, .03, { from: 2500, q: 3 }); }
 }

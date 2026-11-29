@@ -32,3 +32,10 @@ All sounds are synthesized at runtime. No GPL code is used.
 | Poly Haven 「Black Painted Planks」 (2K) | 무대 바닥, 청음실 레코드 상자 | CC0 |
 | Archivo (Omnibus-Type, Google Fonts) | 청음실 음반 서체 | SIL OFL 1.1 |
 | 음반 표지 14장 | 게임 화면을 직접 찍어 가공 (`tools/bake-covers.py`) | 자체 제작 |
+| 「Record Player」 (CGTrader, 사용자 구매) | 청음실 레코드 플레이어 | 판매처 라이선스. 저장소에는 AES-GCM으로 암호화한 파일만 (`public/models/deck-a.bin`) |
+| 「Stewart's Antique Record Player」 | 청음실 축음기 | 작가 라이선스. 암호화 (`deck-b.bin`) |
+| 「Victorian Phone」 | 실험실 소품 | 작가 라이선스. 암호화 (`phone.bin`) |
+| @rulecad/gears 0.3.5 (JoniBach) | 승강기 기어와 치형 계산 (빌드 도구) | MIT |
+| Poly Haven 「Metal Plate」, 「Rusty Metal 04」, 「Blue Metal Plate」 거칠기 | 승강기 통로와 기어 가공 흔적 | CC0 |
+| Gear Animation 2 (DennisH2010, Blendswap) | 검토만 함, 쓰지 않음 (톱니가 맞물리지 않는 장식용 애니메이션) | CC BY 3.0 |
+| Valve steam engine (SolidWorks) | 쓰지 않음 (변환 불가 형식) | |

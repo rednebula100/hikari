@@ -567,9 +567,15 @@ body.ending #hud,body.ending #toast,body.ending #screen,body.ending #spec-hint{d
 .rb-new{margin:10px 0 0;font:500 14px var(--serif);color:var(--lit)}
 
 /* ── 청음실: the crate (left), the record in your hands (middle), the turntable (right) ── */
-#screen.shelf{place-items:stretch;background:radial-gradient(60% 70% at 30% 60%,#1b130c,#070504 70%),#070504}
+#screen.shelf{place-items:stretch;pointer-events:none;background:linear-gradient(90deg,rgba(5,4,3,.92) 0,rgba(5,4,3,.55) 26%,transparent 40%,transparent 66%,rgba(5,4,3,.6) 76%,rgba(5,4,3,.9))}
+#screen.shelf>*{pointer-events:none}
+#listen>*{pointer-events:auto}
+#screen.shelf.busy #listen{opacity:.35;pointer-events:none}
 #screen.shelf:before{content:'';position:absolute;inset:0;pointer-events:none;opacity:.18;mix-blend-mode:overlay;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
-#listen{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,34fr) minmax(0,30fr) minmax(0,36fr);grid-template-rows:72px minmax(0,1fr);column-gap:2vw;padding:0 32px 26px}
+#listen{position:absolute;inset:0;display:grid;grid-template-columns:minmax(300px,28vw) minmax(0,1fr) minmax(300px,21vw);grid-template-rows:72px minmax(0,1fr);column-gap:2vw;padding:0 32px 26px}
+#listen .crate-wrap{grid-column:1}
+.ls-side{grid-column:3;display:flex;flex-direction:column;gap:14px;min-height:0;padding-top:22px}
+.ls-tip{margin:0;font:400 12px/1.6 var(--serif);color:var(--dim)}
 .ls-h{grid-column:1/-1;display:flex;align-items:baseline;gap:14px;padding-top:22px;border-bottom:1px solid var(--line)}
 .ls-h .ls-k{font:500 13px var(--serif);letter-spacing:.3em;color:var(--brass)}
 .ls-h b{font:600 24px var(--serif);color:var(--ivory)}
@@ -579,10 +585,10 @@ body.ending #hud,body.ending #toast,body.ending #screen,body.ending #spec-hint{d
 /* the crate */
 .crate-wrap{position:relative;min-height:0;cursor:ns-resize}
 .crate{position:absolute;inset:0;perspective:1300px;perspective-origin:50% -20%;transform-style:preserve-3d}
-.crate .item{position:absolute;left:50%;bottom:110px;width:min(25vw,330px);margin-left:calc(min(25vw,330px) / -2);padding:0;border:0;background:none;transform-origin:50% 100%;cursor:pointer;will-change:transform}
+.crate .item{position:absolute;left:50%;bottom:110px;width:min(23vw,320px);margin-left:calc(min(23vw,320px) / -2);padding:0;border:0;background:none;transform-origin:50% 100%;cursor:pointer;will-change:transform}
 .crate .item.front .sv{box-shadow:0 30px 60px -20px rgba(0,0,0,.95),0 0 0 1px rgba(255,236,200,.08)}
 .crate .item.front:hover .sheen{transform:translateX(30%)}
-.crate-front{position:absolute;left:50%;bottom:30px;width:min(29vw,380px);margin-left:calc(min(29vw,380px) / -2);height:118px;z-index:300;display:flex;align-items:center;justify-content:space-between;padding:0 22px;
+.crate-front{position:absolute;left:50%;bottom:30px;width:min(27vw,370px);margin-left:calc(min(27vw,370px) / -2);height:118px;z-index:300;display:flex;align-items:center;justify-content:space-between;padding:0 22px;
   background:linear-gradient(180deg,rgba(0,0,0,.15),rgba(0,0,0,.55)),var(--planks) center/180% auto;border-top:2px solid #3a2a1c;box-shadow:0 -18px 30px -10px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,220,170,.12)}
 .crate-front span{font:500 40px var(--serif);color:#c9a35a;text-shadow:0 2px 0 #000}
 .crate-front small{font:700 12px Archivo,sans-serif;letter-spacing:.24em;color:rgba(236,227,207,.55)}
@@ -615,9 +621,9 @@ body.ending #hud,body.ending #toast,body.ending #screen,body.ending #spec-hint{d
 .bk-n{margin:auto 0 0;font:400 4.4cqw/1.5 var(--serif);color:#3d3127}
 .bk-f{padding-top:2cqw;border-top:1px solid rgba(0,0,0,.2);opacity:.7}
 /* in your hands */
-.hold{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;min-height:0;perspective:1600px}
+.hold{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:0;perspective:1600px}
 .ls-empty{font:400 14px var(--serif);color:var(--dim)}
-.held{position:relative;width:min(24vw,330px)}
+.held{position:relative;width:min(16vw,260px);margin-left:18%}
 .flip{position:relative;width:100%;aspect-ratio:1;transform-style:preserve-3d;z-index:1}
 .flip .face{position:absolute;inset:0;backface-visibility:hidden}
 .flip .face.b{transform:rotateY(180deg)}
@@ -630,10 +636,7 @@ body.ending #hud,body.ending #toast,body.ending #screen,body.ending #spec-hint{d
 .disc .lab b{position:relative;margin-bottom:16%;padding:2px 6px;font:800 9px Archivo,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#fff;background:rgba(0,0,0,.55)}
 .ghost{position:fixed;z-index:60;pointer-events:none}
 .hold-acts{display:flex;gap:10px}
-/* the turntable */
-.deckside{display:flex;flex-direction:column;gap:14px;min-height:0;padding-top:18px}
-.sh-deck{position:relative;flex:1;min-height:0}
-.sh-deck canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+/* the player's readout */
 .sh-now{padding:12px 16px;border-left:2px solid var(--brass);background:rgba(13,10,8,.55)}
 .sh-title{display:block;margin:4px 0 0;font:800 26px/1.1 Archivo,var(--serif);font-stretch:72%;text-transform:uppercase;color:var(--ivory);letter-spacing:.01em}
 .sh-time{display:flex;align-items:center;gap:10px;margin-top:10px;font:500 12px Archivo,sans-serif;color:var(--muted);font-variant-numeric:tabular-nums}

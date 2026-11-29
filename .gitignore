@@ -6,3 +6,7 @@ dist/
 
 # raw stills photographed in the game (baked into public/covers)
 tools/stills/
+tools/tmp/
+tools/assets/out/
+public/__dev/
+viewer.html

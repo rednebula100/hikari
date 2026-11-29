@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Lift } from './lift';
+import { loadPhone } from './props';
 import { loadSet, type ChessSet } from './assets';
 import { Chalk } from './chalk';
 import { Debris } from './physics';
@@ -280,9 +282,24 @@ export class Stage {
     w.fillStyle = '#20150f'; w.fillRect(0, 0, 1024, 1024);
     for (let i = 0; i < 260; i++) { w.strokeStyle = `rgba(${60 + Math.random() * 30},${38 + Math.random() * 18},${24},${.08 + Math.random() * .12})`; w.lineWidth = 1 + Math.random() * 3; w.beginPath(); const y = Math.random() * 1024; w.moveTo(0, y); for (let x = 0; x <= 1024; x += 64) w.lineTo(x, y + Math.sin(x / 140 + i) * 6); w.stroke(); }
     const wt = new T.CanvasTexture(wood); wt.wrapS = wt.wrapT = T.RepeatWrapping; wt.repeat.set(3, 3); wt.colorSpace = T.SRGBColorSpace;
-    const table = this.table = new T.Mesh(new T.PlaneGeometry(60, 60), new T.MeshStandardMaterial({ map: wt, roughness: .55, metalness: .05 }));
+    // the table has a square cut under the board: the top of the clockwork lift (청음실), flush until it moves
+    const cut = (box.max.x - box.min.x) / 2 + .05, top = new T.Shape();
+    top.moveTo(-30, -30); top.lineTo(30, -30); top.lineTo(30, 30); top.lineTo(-30, 30); top.closePath();
+    const opening = new T.Path(); opening.moveTo(-cut, -cut); opening.lineTo(-cut, cut); opening.lineTo(cut, cut); opening.lineTo(cut, -cut); opening.closePath(); top.holes.push(opening);
+    const tableGeo = new T.ShapeGeometry(top), tp = tableGeo.attributes.position, tuv = tableGeo.attributes.uv;
+    for (let i = 0; i < tp.count; i++) tuv.setXY(i, (tp.getX(i) + 30) / 60, (tp.getY(i) + 30) / 60);
+    const table = this.table = new T.Mesh(tableGeo, new T.MeshStandardMaterial({ map: wt, roughness: .55, metalness: .05 }));
     table.rotation.x = -Math.PI / 2; table.position.y = box.min.y - .002; table.receiveShadow = true;
     this.floor.add(table); this.lab.add(this.floor);
+    // a Victorian telephone at the far corner of the table, just inside the lamp's reach
+    void loadPhone().then(p => {
+      const k = 21; p.scale.setScalar(k);
+      const b = new T.Box3().setFromObject(p);
+      p.position.set(-8.4, box.min.y - b.min.y, 7.2); p.rotation.y = Math.PI + .7;
+      this.lab.add(p); this.shadowDirty = true;
+    }).catch(e => console.warn('phone', e));
+    this.lift = new Lift(box.min.y, cut, table.material as T.Material);
+    this.lab.add(this.lift.group);
     // brass rulers along the cliff edges
     const brass = new T.MeshStandardMaterial({ color: 0xb08a4a, metalness: .95, roughness: .28 });
     const inner = (box.max.x - box.min.x) / 2 + .07, outer = inner + .22;
@@ -661,6 +678,7 @@ export class Stage {
     (this.table.material as T.Material).dispose();
     const tm = tableMaterial(look.table);
     this.table.material = this.custom.table ? this.tuneMat('table', tm, this.custom.table) : tm;
+    this.lift?.slab(this.table.material as T.Material);
     const theme = boardTheme(look.board), cl = this.custom.light, cd = this.custom.dark, cf = this.custom.frame;
     const original = (this.qTiles[0]?.userData.boardMat ?? (this.qTiles[0]?.material as T.Material[] | undefined)?.[2]) as T.MeshStandardMaterial | undefined;
     this.themed = !!theme || !!cl || !!cd || !!cf;
@@ -965,10 +983,12 @@ export class Stage {
     c.addEventListener('contextmenu', e => e.preventDefault());
     for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown'] as const) window.addEventListener(ev, () => { this.lastInput = performance.now(); }, { passive: true });
     c.addEventListener('pointerdown', e => {
+      if (this.pointerHook?.('down', this.hookRay(e), e)) { c.setPointerCapture(e.pointerId); return; }
       if (this.flickMode && e.button === 0) { const o = this.grab(e.clientX, e.clientY); if (o) { this.aim = { obj: o }; c.setPointerCapture(e.pointerId); return; } }
       this.drag = { x: e.clientX, y: e.clientY, moved: false, button: e.button }; c.setPointerCapture(e.pointerId);
     });
     c.addEventListener('pointermove', e => {
+      if (this.pointerHook?.('move', this.hookRay(e), e)) return;
       if (this.aim) {
         const { p } = this.planeAt(e.clientX, e.clientY), o = this.aim.obj; if (!p) return;
         const pull = new T.Vector3(o.position.x - p.x, 0, o.position.z - p.z); if (pull.length() > 4) pull.setLength(4);
@@ -994,6 +1014,7 @@ export class Stage {
       if (s !== this.hoverSq) { this.hoverSq = s; this.onHover(s); }
     });
     c.addEventListener('pointerup', e => {
+      if (this.pointerHook?.('up', this.hookRay(e), e)) return;
       if (this.aim) {
         const pull = (this.aim as unknown as { pull?: T.Vector3 }).pull, o = this.aim.obj; this.aim = null; this.chalk.remove('flick');
         if (pull && pull.length() > .25) { this.physicalize(); this.debris.push(o, pull.clone().multiplyScalar(4.2)); this.sound.clack(4, pull.length()); this.onFlick(); }
@@ -1167,6 +1188,49 @@ export class Stage {
     try { return cv.toDataURL('image/jpeg', .72); } catch { return ''; }
   }
 
+  /** Per-frame work of other parts (the record player): return true while something moves. */
+  readonly tickers = new Set<(dt: number) => boolean>();
+  /** Lets another part (the record player) take pointer events first; return true to consume one. */
+  pointerHook: ((type: 'down' | 'move' | 'up', ray: T.Raycaster, e: PointerEvent) => boolean) | null = null;
+  private hookRay(e: PointerEvent) {
+    const r = this.renderer.domElement.getBoundingClientRect(), ray = new T.Raycaster();
+    ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+    return ray;
+  }
+  // ── the clockwork lift (청음실) ─────────────────────────────────────────
+  lift!: Lift;
+  private riding: T.Object3D[] = [];
+  /** Put the board and its pieces on the platform (or take them off again, back into the room). */
+  ride(on: boolean) {
+    if (on) {
+      this.riding = [this.board, ...this.pieces.values(), this.chalk.mesh];
+      for (const o of this.riding) this.lift.carrier.attach(o);
+    } else { for (const o of this.riding) this.scene.attach(o); this.riding = []; }
+  }
+  /** Show or hide what rides on the platform (it is swapped down in the dark of the shaft). */
+  riders(visible: boolean) { for (const o of this.riding) o.visible = visible; }
+  /** Drive the platform to a height over `ms`, with a motor's start and a brake's stop; resolves when it locks. */
+  liftTo(h: number, ms: number, onStep?: (speed: number) => void): Promise<void> {
+    const h0 = this.lift.h, d = h - h0;
+    if (!d) return Promise.resolve();
+    // velocity: a quarter of the time to spin up, a third to brake (s-curves), cruise between
+    const a = .25, b = .33, area = 1 - (a + b) / 2;
+    const pos = (u: number) => {
+      if (u < a) return (u * u / (2 * a)) / area;
+      if (u < 1 - b) return (a / 2 + (u - a)) / area;
+      const v = 1 - u; return (1 - v * v / (2 * b) / area);
+    };
+    return new Promise(res => {
+      const t0 = performance.now();
+      const step = () => {
+        const u = Math.min(1, (performance.now() - t0) / ms), p = pos(u);
+        const before = this.lift.h; this.lift.set(h0 + d * p); this.shadowDirty = true;
+        onStep?.(Math.abs(this.lift.h - before));
+        if (u < 1) requestAnimationFrame(step); else res();
+      };
+      requestAnimationFrame(step);
+    });
+  }
   /** Stop drawing (the record shelf covers the screen with its own deck). */
   paused = false;
   private loop(now: number) {
@@ -1216,7 +1280,10 @@ export class Stage {
       st.label.style.opacity = String(Math.max(0, 1 - this.pyr.u * 3)); // depth says it in the pyramid
     }
     // ── pacing: full rate while anything moves, half rate when the room is still ──
-    const moving = this.anims.length > 0 || physics || rocking || quaking || dropping || crumbling || sp || this.camOverride !== null || this.chalk?.busy || u !== goal
+    let ticking = false;
+    for (const f of this.tickers) ticking = f(dt / 1000) || ticking;
+    if (ticking) this.shadowDirty = true;
+    const moving = ticking || this.anims.length > 0 || physics || rocking || quaking || dropping || crumbling || sp || this.camOverride !== null || this.chalk?.busy || u !== goal
       || this.camera.position.distanceToSquared(seat) > 1e-4 || now - this.lastInput < 1500;
     this.frame++;
     if (this.shadowDirty || this.anims.length) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; }

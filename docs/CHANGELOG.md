@@ -1,6 +1,25 @@
 # Changelog
 
-## 1.2.0 (in progress). the theatre, the listening room, cushion routes (2026-11-29)
+## 1.2.0. the clockwork lift, two record players, ranked sign-in (2026-11-29)
+- **The listening room rises out of the lab table.** A square of the table is the top of a platform: it unbolts and
+  sinks into an iron-lined shaft on a roller chain while the drive on the far wall turns (a chain sprocket and a
+  54-tooth wheel on one shaft, an 18/36 compound, a 17-tooth motor pinion). Involute teeth drawn and checked by
+  @rulecad/gears (`tools/assets/gears.mjs`); every gear's angle follows from the platform's height by its exact ratio,
+  so they stay in mesh at every frame. Shaft lamps, gear ticks, brake and bolts. The board goes down, the record
+  player comes up; the reverse on the way out.
+- **Two imported record players** (Blender pipeline in `tools/assets/`): a 1960s portable player (default; power lamp,
+  speed knob, front knobs for speed, cue and stop) and Stewart's antique gramophone (a crank that winds before the
+  record plays, and the sound through a horn: mono, narrow band, horn resonance, saturation, wow and flutter).
+  Licensed models are encrypted (AES-GCM) and opened in memory (`src/render/sealed.ts`).
+- Listening room: the player stands in the 3D room between the crate and the side panel; drag through the crate; the
+  disc leaves the sleeve and lies down on the platter exactly where the 3D record appears.
+- **Ranked sign-in fixed**: the server could not read Firestore (permission denied) and silently treated every
+  signed-in player as a guest, so 「무대에 오르기」 stayed disabled. A verified token now always plays; the reason is
+  shown in the lobby and on /healthz; the lobby rejoins when the sign-in lands late.
+- Problem card: the name first and large, the goal under it. The title's flicking game keeps its pieces. A Victorian
+  telephone on the lab table.
+
+## 1.2.0 part 1. the theatre, the listening room, cushion routes (2026-11-29)
 - **Bishop cushion shots** are drawn along their real route (to the rim, a rebound mark, on to the target), in the
   quiet preview, the collision sketch and on hover. When two routes reach the same square both are drawn: click the
   faint route's bend, press Tab or turn the wheel to switch; clicking the target again plays the bright one. Several
