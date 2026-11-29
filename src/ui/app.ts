@@ -112,7 +112,6 @@ function desiredTrack(): number {
 }
 setInterval(() => {
   const no = desiredTrack();
-  stage.deckClickable = screen === 'title' && !$('screen').className && !!document.querySelector('.title2');
   if (screen !== 'boot' && no > 0) { music.play(no); if (no !== 1 && OST.find(t => t.no === no)?.unlock === 'world') unlockTrack(no); }
   // crisis: the clock is short, the ring under your king is about to fall, or your king is in check with almost nothing left
   if (!crisis && (screen === 'play') && !busy) {
@@ -240,7 +239,7 @@ async function boot() {
   stage.setLook(look);
   await document.fonts?.ready;
   await loader.finish();
-  await new Promise<void>(r => gsap.to(loader.el, { opacity: 0, y: 8, duration: .35, ease: 'power2.in', onComplete: () => r() }));
+  await new Promise<void>(r => gsap.to(loader.el, { opacity: 0, duration: .35, ease: 'power2.in', onComplete: () => r() }));
   stage.sync(pos);
   title(false);
   tryResume();
@@ -251,7 +250,6 @@ let titleToken = 0;
 const DEMO = '8/8/8/8/Q2qqqq1/8/8/8 w - - 0 1';
 let flickTimer = 0;
 stage.onLamp = on => { if (on) unlockTrack(8); };
-stage.onDeck = () => { if (screen === 'title') { sound.unlock(); sound.tick(); openShelf(); } };
 stage.onFlick = () => {
   register('flick', '타이틀');
   clearTimeout(flickTimer);
@@ -1534,8 +1532,8 @@ let deck: TurntableView | null = null;
 let crackleOn = store.get('v1:crackle') !== '0';
 function openShelf() {
   const back = () => { closeShelf(); title(true); };
-  screen = 'shelf'; busy = true;
-  music.stop(1.2);
+  screen = 'shelf'; busy = true; titleToken++; // a title sequence still running must not take the screen back
+  music.stop(.8); music.held = true; sound.ambience(false); // only the record is heard here
   $('hud').hidden = true; $('note').hidden = true;
   $('screen').className = 'shelf';
   const sleeves = OST.map(t => {
@@ -1592,7 +1590,7 @@ function openShelf() {
 }
 function closeShelf() {
   deck?.dispose(); deck = null;
-  music.onEnd = () => {}; music.setRate(1); music.stop(.6); sound.vinyl(false); sound.motor(false);
+  music.onEnd = () => {}; music.setRate(1); music.stop(.6); music.held = false; sound.ambience(true); sound.vinyl(false); sound.motor(false);
   stage.paused = false; busy = false;
 }
 

@@ -441,7 +441,8 @@ button:disabled{cursor:default;opacity:.4}
 
 /* ── 꾸미기: two layers (v1.0) ── */
 .lookwrap{display:flex;flex-direction:column;gap:12px;width:min(600px,48vw);max-height:calc(100vh - 48px)}
-.lookwrap .lookp{width:auto;max-height:none;flex:none}
+.lookwrap .lookp,.lookwrap .lookd{width:auto;max-width:100%}
+.lookwrap .lookp{max-height:none;flex:none}
 .lookwrap .lookp .pb{max-height:none;overflow:visible}
 .lookd{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 .lookd .lk-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;cursor:pointer;background:none;border:0;color:inherit;text-align:left}

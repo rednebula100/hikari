@@ -23,6 +23,8 @@ export class Music {
   /** called when a track played once (from the turntable) reaches its end */
   onEnd: (no: number) => void = () => {}
   private rate = 1
+  /** the record player has the floor: scene music is ignored until it lets go */
+  held = false
 
   constructor(private context: () => AudioContext | null) {}
 
@@ -41,7 +43,7 @@ export class Music {
 
   /** Ask for a track (0 = fade to silence). The same track keeps playing from where it is. */
   play(no: number) {
-    if (no === this.want) return
+    if (this.held || no === this.want) return
     this.want = no
     const c = this.ensure(); if (!c) return
     for (const v of this.voices) this.fadeOut(v)

@@ -1,7 +1,6 @@
 import * as T from 'three';
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { buildTurntable } from './turntable';
 import { loadSet, type ChessSet } from './assets';
 import { Chalk } from './chalk';
 import { Debris } from './physics';
@@ -284,14 +283,6 @@ export class Stage {
     const table = this.table = new T.Mesh(new T.PlaneGeometry(60, 60), new T.MeshStandardMaterial({ map: wt, roughness: .55, metalness: .05 }));
     table.rotation.x = -Math.PI / 2; table.position.y = box.min.y - .002; table.receiveShadow = true;
     this.floor.add(table); this.lab.add(this.floor);
-    // the record player at the edge of the lamp's light (from the title it opens the record shelf)
-    const deck = this.labDeck = buildTurntable(), k = 1.05;
-    deck.group.scale.setScalar(k); deck.group.position.set(-8, box.min.y + .57 * k, 7.6); deck.group.rotation.y = Math.PI + .45;
-    deck.record.visible = true; deck.arm.rotation.y = Math.PI + .06;
-    deck.group.traverse(o => { if ((o as T.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    const deckGlow = this.labDeckGlow = new T.PointLight(0xffb070, 5, 9, 2); deckGlow.position.set(-7, box.min.y + 3.4, 6);
-    this.deckHit = new T.Mesh(new T.BoxGeometry(5.2, 2, 4.2), new T.MeshBasicMaterial({ visible: false })); this.deckHit.position.y = .3;
-    deck.group.add(this.deckHit); this.lab.add(deck.group, deckGlow);
     // brass rulers along the cliff edges
     const brass = new T.MeshStandardMaterial({ color: 0xb08a4a, metalness: .95, roughness: .28 });
     const inner = (box.max.x - box.min.x) / 2 + .07, outer = inner + .22;
@@ -998,7 +989,7 @@ export class Stage {
         else this.pitch = Math.min(1.45, Math.max(.03, this.pitch + dy));
         return;
       }
-      c.style.cursor = this.overLamp(e.clientX, e.clientY) || this.overDeck(e.clientX, e.clientY) ? 'pointer' : '';
+      c.style.cursor = this.overLamp(e.clientX, e.clientY) ? 'pointer' : '';
       const s = this.pick(e.clientX, e.clientY);
       if (s !== this.hoverSq) { this.hoverSq = s; this.onHover(s); }
     });
@@ -1010,24 +1001,11 @@ export class Stage {
       }
       const d = this.drag; this.drag = undefined; if (!d || d.moved) return;
       if (d.button === 0 && this.overLamp(e.clientX, e.clientY)) { this.setMood(!this.mood.goal); return; }
-      if (d.button === 0 && this.overDeck(e.clientX, e.clientY)) { this.onDeck(); return; }
       if (this.spectate) return; // looking around, not playing
       this.onSquare(this.pick(e.clientX, e.clientY), d.button);
     });
     c.addEventListener('pointerleave', () => { this.hoverSq = -1; this.onHover(-1); });
     c.addEventListener('wheel', e => { e.preventDefault(); if (this.camLocked) return; this.dist = this.spectate ? Math.min(170, Math.max(8, this.dist * Math.exp(Math.sign(e.deltaY) * .1))) : Math.min(32, Math.max(11, this.dist * Math.exp(Math.sign(e.deltaY) * .07))); }, { passive: false });
-  }
-  /** The lab's record player can be clicked (the title screen turns this on). */
-  deckClickable = false;
-  labDeck!: ReturnType<typeof buildTurntable>;
-  labDeckGlow!: T.PointLight;
-  onDeck: () => void = () => {};
-  private deckHit!: T.Mesh;
-  private overDeck(x: number, y: number) {
-    if (this.world !== 'lab' || !this.deckClickable || !this.deckHit) return false;
-    const r = this.renderer.domElement.getBoundingClientRect(), ray = new T.Raycaster();
-    ray.setFromCamera(new T.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.camera);
-    return ray.intersectObject(this.deckHit, false).length > 0;
   }
   private overLamp(x: number, y: number) {
     if (this.world !== 'lab' || !this.lampHit) return false;
@@ -1059,13 +1037,13 @@ export class Stage {
     m.applied = key;
     const warm = new T.Color(0xff7a2e);
     this.spot.color.copy(this.lampColor).lerp(warm, .45 * u);
-    this.spot.angle = .62 - .1 * u; this.spot.penumbra = .75 - .35 * u;
+    this.spot.angle = .62 - .16 * u; this.spot.penumbra = .75 - .6 * u; // a hard-edged pool on the board
     this.spot.intensity = (this.lampOn ? this.keyI : 0) * (1 + .9 * u) * f;
-    this.rim.intensity = .55 * (1 - .85 * u);
-    this.fill.intensity = .25 * (1 - .8 * u);
-    this.scene.environmentIntensity = .22 * (1 - .75 * u);
+    this.rim.intensity = .55 * (1 - u);
+    this.fill.intensity = .25 * (1 - .97 * u);
+    this.scene.environmentIntensity = .22 * (1 - .96 * u);
     this.renderer.toneMappingExposure = 1 - .04 * u;
-    if (this.scene.fog instanceof T.FogExp2) this.scene.fog.density = .012 + .014 * u;
+    if (this.scene.fog instanceof T.FogExp2) this.scene.fog.density = .012 + .03 * u;
     this.cone.material.uniforms.tint.value.copy(this.spot.color).multiplyScalar(1 + .6 * u);
     (this.dust.material as T.PointsMaterial).opacity = .55 + .3 * u;
     this.shadowDirty = true;
