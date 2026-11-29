@@ -22,8 +22,7 @@ function draw(chalk: Chalk, pos: Pos, m: Move, mode: Mode, o: { newton?: boolean
   const w = (s: number): P => [X(s), Z(s)];
   const r = make(pos, m, mode, { newton: o.classical });
   if (!r.out.clash && !r.out.stomp) { // ordinary move: a quiet dotted path
-    const d = Math.hypot(w(m.to)[0] - w(m.from)[0], w(m.to)[1] - w(m.from)[1]) || 1, u: P = [(w(m.to)[0] - w(m.from)[0]) / d, (w(m.to)[1] - w(m.from)[1]) / d];
-    chalk.arrow([w(m.from)[0] + u[0] * .46, w(m.from)[1] + u[1] * .46], [w(m.to)[0] - u[0] * .46, w(m.to)[1] - u[1] * .46], { dash: .12, alpha: .75, dur: 160 });
+    chalk.route(m.via !== undefined ? [w(m.from), w(m.via), w(m.to)] : [w(m.from), w(m.to)], { dash: .12, alpha: .75, dur: 160 });
     return
   }
   if (r.out.stomp) {
@@ -39,9 +38,11 @@ function draw(chalk: Chalk, pos: Pos, m: Move, mode: Mode, o: { newton?: boolean
   const att = cl.sim.tracks.find(t => t.id === cl.attacker)!
   // ① run-up
   const ring = (a: P, b: P, r: number): P => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [a[0] + (b[0] - a[0]) / d * r, a[1] + (b[1] - a[1]) / d * r] }
-  chalk.arrow(ring(w(m.from), at(att.keys[0].s), .46), at(att.keys[0].s), { dash: .14, dur: 200, alpha: .8 })
+  // a cushion shot runs to the rim first, rebounds, then meets the line of the collision
+  if (m.via !== undefined) chalk.route([w(m.from), w(m.via), at(att.keys[0].s)], { dash: .14, dur: 200, alpha: .8, trimEnd: 0 })
+  else chalk.arrow(ring(w(m.from), at(att.keys[0].s), .46), at(att.keys[0].s), { dash: .14, dur: 200, alpha: .8 })
   const g = gamma(cl.speed)
-  chalk.text(`v ${cl.speed.toFixed(2)}${g > 1.15 ? '  γ' + g.toFixed(2) : ''}`, [(w(m.from)[0] + at(att.keys[0].s)[0]) / 2 + .55, (w(m.from)[1] + at(att.keys[0].s)[1]) / 2], { size: .36, delay: 160 })
+  chalk.text(`v ${cl.speed.toFixed(2)}${g > 1.15 ? '  γ' + g.toFixed(2) : ''}`, [((m.via !== undefined ? w(m.via) : w(m.from))[0] + at(att.keys[0].s)[0]) / 2 + .55, ((m.via !== undefined ? w(m.via) : w(m.from))[1] + at(att.keys[0].s)[1]) / 2], { size: .36, delay: 160 })
   if (o.classical) chalk.text('뉴턴의 계산', [w(m.from)[0], w(m.from)[1] - .75], { size: .3, color: '#c9d7ff', alpha: .8 })
   if (o.half) {
     const k = cl.sim.contacts[0]

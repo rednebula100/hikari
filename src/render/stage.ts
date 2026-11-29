@@ -1118,6 +1118,8 @@ export class Stage {
     }
     return w;
   }
+  /** Switch a world's look (the theatre's curtain: 0 closed, 1 up). */
+  worldVariant(id: WorldId, v: number) { if (id !== 'lab') this.worlds.get(id)?.variant?.(v); }
   /** Does entering this world need a loading screen (assets or pipelines not ready yet)? */
   needsPrepare(id: WorldId) { if (id === 'lab') return false; const w = this.worlds.get(id); return !w || (!!w.prepare && !w.group.userData.prepared); }
   /** Load a world's heavy assets before it is shown. */

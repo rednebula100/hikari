@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0 (in progress). the theatre, the listening room, cushion routes (2026-11-29)
+- **Bishop cushion shots** are drawn along their real route (to the rim, a rebound mark, on to the target), in the
+  quiet preview, the collision sketch and on hover. When two routes reach the same square both are drawn: click the
+  faint route's bend, press Tab or turn the wheel to switch; clicking the target again plays the bright one. Several
+  moves to one square no longer open the promotion picker unless it is a promotion.
+- **The ranked stage is a real theatre**: Poly Haven 「Theater 01/02」 photographed HDRIs (curtain down while waiting,
+  curtain up for the game) as backdrop and lighting, the board on black painted stage planks. The modelled piano,
+  bass, microphone, candles and shader curtain are gone. (The curtain-opening animation waits for the model.)
+- **청음실 (the listening room)** replaces the record shelf: flip through a crate of fourteen records, take one out
+  (the disc slides half out of the sleeve), turn it over for the liner notes, carry the disc to the turntable. The
+  covers are photographs taken inside the game, printed in two colours with grain, in the manner of 1950s jazz
+  sleeves; Archivo for the type. (The turntable model is to be replaced by an imported one.)
+
 ## 1.1.0. the way to the stage, the record shelf (2026-11-29)
 - **Online renewed** as 「무대로 가는 길」: the jazz club seen from the tables instead of one window. Your card (big
   rating, rank name, last five results), one button 「무대에 오르기」, a folded leaderboard that shows your place;

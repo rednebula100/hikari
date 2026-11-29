@@ -16,7 +16,7 @@ import { colorPicker } from './picker';
 import { Music } from './music';
 import { OST, trackFor, fmtDur, COMPOSER, type Track } from '../content/ost';
 import { TurntableView } from '../render/turntable';
-import { sleeveArt, labelArt } from './records';
+import { sleeveHtml, backHtml, discHtml, labelArt } from './records';
 import { quote, typewrite, iconSvg } from './words';
 import { Ink } from './ink';
 let ink: Ink | null = null;
@@ -296,7 +296,7 @@ function showTitleMenu(instant: boolean) {
     + row('t-codex', '03', '현상 도감', found + ' / ' + ENTRIES.length + ' 발견')
     + row('t-tut', '04', '실험 노트', tutorialDone() ? '다시 보기' : '처음이라면')
     + row('t-look', '05', '꾸미기', NAMES.pieces[look.pieces])
-    + row('t-shelf', '06', '음반장', heard.size + ' / ' + OST.length + ' 음반')
+    + row('t-shelf', '06', '청음실', heard.size + ' / ' + OST.length + ' 음반')
     + row('t-online', '07', '온라인', netConfigured() ? '랭킹전 / 순위표' : '서버 미설정')
     + row('t-set', '08', '설정', '')
     + '</div></div>'
@@ -364,8 +364,9 @@ function credits() {
   $('screen').innerHTML = '<div class="panel dlg"><div class="ph"><span class="lbl">크레딧</span></div><div class="pb"><div class="credits">'
     + '<p><b>제작</b> Red Nebula</p>'
     + '<p><b>체스 세트</b> "A Beautiful Game", © 2020 ASWF (MaterialX Project), glTF 변환 © 2022 Ed Mackey. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, <a href="https://github.com/KhronosGroup/glTF-Sample-Assets" target="_blank" rel="noopener">Khronos glTF Sample Assets</a>.</p>'
-    + '<p><b>서체</b> Hahmlet / Nanum Pen Script (SIL OFL 1.1).</p>'
+    + '<p><b>서체</b> Hahmlet / Nanum Pen Script / Archivo (SIL OFL 1.1).</p>'
     + '<p><b>범선</b> Poly Haven 「Ship Pinnace」 (CC0).</p>'
+    + '<p><b>극장</b> Poly Haven 「Theater 01」, 「Theater 02」 HDRI, 「Black Painted Planks」 (CC0).</p>'
     + '<p><b>바다 / 구름</b> FFT 바다: dli/waves © David Li (MIT) 이식 / 볼류메트릭 구름 / 대기: takram three-geospatial (MIT) / postprocessing (Zlib).</p>'
     + '<p><b>라이브러리</b> three.js (MIT), Rapier 물리 (Apache-2.0), GSAP (GreenSock 표준 라이선스, 무료), Draco & Basis Universal 디코더 (Apache-2.0). 온라인: Colyseus (MIT), Firebase (Apache-2.0). 규칙 검증: chess.js (BSD-2).</p>'
     + '<p><b>음악</b> Original Soundtrack 14곡, 작곡 Red Nebula.</p><p><b>효과음</b> 전부 실시간 합성.</p></div><div class="acts">' + (store.get('v1:ending') === '1' ? '<button class="btn" id="c-end">엔딩 다시 보기</button>' : '') + '<button class="btn" id="c-back">돌아가기 <span class="k">Esc</span></button></div></div></div>';
@@ -470,7 +471,7 @@ function drawMarks() {
   if (pz.from >= 0) c.circle([X(pz.from), Z(pz.from)], .44, { color: '#ffd59a', dur: 0 });
 }
 function drawSelection() {
-  const c = stage.chalk; c.clearNow(); drawMarks(); pending = null; hoverRing = -1;
+  const c = stage.chalk; c.clearNow(); drawMarks(); pending = null; routes = []; hoverRing = -1;
   if (selected < 0) return;
   c.circle([X(selected), Z(selected)], .44, { dur: 140, alpha: .9 });
   const physical = screen === 'puzzle' || mode === 'clash';
@@ -521,8 +522,28 @@ function onHover(sq: number) {
   const cap = !!pos.board[want];
   c.layer = 'hover';
   c.circle([X(want), Z(want)], .42, { dur: 150, alpha: .85, color: cap ? '#ffc98a' : '#f3efe2' });
+  // a cushion shot shows where it bends before it is clicked
+  for (const m of targetsOf(selected).filter(m => m.to === want && m.via !== undefined && (!m.promo || m.promo === 'q'))) c.route(routePts(m), { dash: .1, alpha: .4, color: '#9fd8ff', dur: 120 });
   c.layer = '';
 }
+/** A move's path on the board: straight, or bent at the rim where a bishop's cushion shot rebounds. */
+const routePts = (m: Move): [number, number][] => m.via !== undefined ? [[X(m.from), Z(m.from)], [X(m.via), Z(m.via)], [X(m.to), Z(m.to)]] : [[X(m.from), Z(m.from)], [X(m.to), Z(m.to)]];
+/** When two cushion routes reach the same square: the routes on offer (the pending one is drawn bright, the others faint). */
+let routes: Move[] = [], routesTaught = false;
+function drawRoutes() {
+  const c = stage.chalk; c.remove('alt');
+  if (routes.length < 2 || !pending) return;
+  c.layer = 'alt';
+  for (const r of routes) {
+    if (r === pending) continue;
+    c.route(routePts(r), { dash: .1, alpha: .32, color: '#9fd8ff', dur: 120 });
+    c.circle([X(r.via!), Z(r.via!)], .3, { dur: 120, alpha: .55, color: '#9fd8ff', dash: .07 });
+  }
+  c.layer = '';
+  if (!routesTaught) { routesTaught = true; toast('길이 두 갈래입니다. 흐린 길의 꺾이는 칸을 누르거나 Tab, 마우스 휠로 바꿀 수 있습니다', 4200); }
+}
+function pickRoute(r: Move) { pending = r; sound.chalk(90); preview(r); drawRoutes(); }
+function cycleRoute(step = 1) { if (routes.length < 2 || !pending) return; const i = routes.indexOf(pending); pickRoute(routes[(i + step + routes.length) % routes.length]); }
 /** Second-stage selection: a target was clicked once and its outcome is chalked; clicking it again plays it. */
 let pending: Move | null = null, aimHinted = false;
 function preview(m: Move) {
@@ -530,8 +551,7 @@ function preview(m: Move) {
   c.remove('hover'); hoverRing = -1;
   // the clicked target keeps a ring; the preview grows out of the two rings
   c.remove('target'); c.layer = 'target'; c.circle([X(m.to), Z(m.to)], .42, { dur: 0, alpha: .9, color: '#ffc98a' }); c.layer = '';
-  const quiet = () => { c.remove('pre'); c.layer = 'pre'; c.tempo = 2.4; const a = [X(m.from), Z(m.from)], b = [X(m.to), Z(m.to)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
-    c.arrow([a[0] + u[0] * .46, a[1] + u[1] * .46], [b[0] - u[0] * .46, b[1] - u[1] * .46], { dash: .12, alpha: .8, dur: 160 }); c.tempo = 1; c.layer = ''; };
+  const quiet = () => { c.remove('pre'); c.layer = 'pre'; c.tempo = 2.4; c.route(routePts(m), { dash: .12, alpha: .8, dur: 160 }); c.tempo = 1; c.layer = ''; };
   // the equations only appear with the aiming chalk on: if it was switched off (A), say so once instead of failing silently
   if (!aimOn) { if (!aimHinted) { aimHinted = true; toast('조준 판서가 꺼져 있어 공식이 보이지 않습니다. A 키로 켤 수 있습니다', 3600); } return quiet(); }
   if (screen === 'puzzle' && puz) {
@@ -551,6 +571,8 @@ async function onSquare(sq: number, button: number) {
   const own = pos.board[sq];
   if (own?.side === me && sq !== selected && !(pending && pending.to === sq)) { selected = sq; pending = null; sound.tick(); drawSelection(); if (screen === 'lesson') hint(); return; }
   if (selected < 0) return;
+  // two routes on offer: a click on the other route's bend switches to it
+  if (pending && routes.length > 1) { const alt = routes.find(r => r !== pending && r.via === sq); if (alt) { pickRoute(alt); return; } }
   const ms = targetsOf(selected).filter(m => m.to === sq);
   if (!ms.length) { selected = -1; pending = null; drawSelection(); if (screen === 'lesson') hint(); return; }
   if (screen === 'lesson') {
@@ -559,13 +581,16 @@ async function onSquare(sq: number, button: number) {
   }
   // first click on a target: show what will happen; second click: do it
   if (!pending || pending.to !== sq || pending.from !== selected) {
-    pending = ms.find(m => !m.promo || m.promo === 'q') ?? ms[0];
-    sound.chalk(120); preview(pending);
+    const opts = ms.filter(m => !m.promo || m.promo === 'q');
+    routes = opts.length > 1 ? opts : [];
+    pending = opts[0] ?? ms[0];
+    sound.chalk(120); preview(pending); drawRoutes();
     if (screen === 'lesson' && !hintedConfirm) { hintedConfirm = true; toast('한 번 더 누르면 둡니다'); }
     return;
   }
-  pending = null;
-  const m = ms.length > 1 ? await promotion(ms) : ms[0];
+  const chosen = pending; pending = null; routes = [];
+  // only a promotion asks what to become (several moves to one square can also be two cushion routes)
+  const m = chosen.promo ? await promotion(ms.filter(x => x.promo)) : chosen;
   if (!m) return;
   if (screen === 'puzzle') return puzzleMove(m);
   await commit(m);
@@ -1205,8 +1230,9 @@ function openOnline() {
   const EMPTY = '8/8/8/8/8/8/8/8 w - - 0 1';
   void goWorld('club', false).then(() => {
     if (!alive()) return;
+    stage.worldVariant('club', 0); // the curtain is down while we wait
     stage.homeYaw = 0; stage.sync(fromFen(EMPTY)); stage.aimX = 0; stage.aimZ = -1.2;
-    gsap.to(stage, { pitch: .36, dist: 33, yaw: 0, duration: 2.4, ease: 'power2.inOut' });
+    gsap.to(stage, { pitch: .2, dist: 30, yaw: 0, duration: 2.4, ease: 'power2.inOut' });
   });
   $('screen').className = 'lobby';
   $('screen').innerHTML = '<div id="lobby">'
@@ -1267,7 +1293,7 @@ function openOnline() {
   const laySet = (on: boolean) => {
     if (on && laying) return; // already laying out (the search window only widened)
     clearInterval(laying); laying = 0;
-    if (!on) { gsap.to(stage, { yaw: 0, pitch: .36, dist: 33, duration: 2, ease: 'power2.inOut', overwrite: true }); return; }
+    if (!on) { gsap.to(stage, { yaw: 0, pitch: .2, dist: 30, duration: 2, ease: 'power2.inOut', overwrite: true }); return; }
     const full = fromFen(START), order = full.board.map((x, i) => (x ? i : -1)).filter(i => i >= 0).sort(() => Math.random() - .5);
     let p = fromFen(EMPTY), n = 0;
     laying = window.setInterval(() => {
@@ -1280,7 +1306,7 @@ function openOnline() {
     const stroll = () => {
       if (!alive() || queueState().state !== 'searching') return;
       const t = (performance.now() - t0) / 1000;
-      stage.yaw = Math.sin(t * .07) * .9; stage.pitch = .36 + Math.sin(t * .05) * .1; stage.dist = 33 + Math.sin(t * .04) * 5;
+      stage.yaw = Math.sin(t * .07) * .7; stage.pitch = .24 + Math.sin(t * .05) * .08; stage.dist = 30 + Math.sin(t * .04) * 4;
       requestAnimationFrame(stroll);
     };
     gsap.killTweensOf(stage); requestAnimationFrame(stroll);
@@ -1372,7 +1398,7 @@ async function startOnline(m: Seat) {
   pyramid = false; $('btn-pyr').hidden = true; stage.setPyramid(false, 0, new Map());
   busy = true; // until the server says we may move
   // ranked games are played on their own stage (built instantly, no loading screen while the clock is live)
-  const dropping = stage.dropIn(350, goWorld('club', false));
+  const dropping = stage.dropIn(350, goWorld('club', false).then(() => stage.worldVariant('club', 1))); // the curtain is up for the game
   setStatus('상대를 기다리는 중입니다', false, '衝 랭킹 / ' + m.tc);
   try {
     match = await m.open({
@@ -1522,45 +1548,103 @@ async function onlineEnd(e: MatchEnd) {
   $('r-home').onclick = () => { void m?.leave(); resultTrack = 0; unqueue(); void netDisconnect(); title(true); };
 }
 
-// ── the record shelf: fourteen sleeves and the turntable. Records you have heard can be played here at will ──
+// ── 청음실 (the listening room): a crate of fourteen records, the one in your hands, and the turntable ──
 const UNLOCK_HINT: Record<string, string> = {
-  start: '처음부터 있습니다', lamp: '실험실의 전등을 눌러 보세요', ranked: '랭킹전에 나가면 얻습니다', crisis: '위기의 순간에 들립니다',
+  start: '처음부터 있던 음반입니다', lamp: '실험실의 전등을 낮췄을 때 얻습니다', ranked: '랭킹전에 나가면 얻습니다', crisis: '위기의 순간에 들립니다',
   win: '대국에서 이기면 얻습니다', loss: '대국에서 지면 얻습니다', codex: '현상 도감을 모두 채우면 얻습니다', ending: '당구 문제 100개를 모두 풀면 얻습니다',
 };
 const hintFor = (t: Track) => t.unlock === 'world' ? '「' + (WORLDS.find(w => w.id === t.world)?.name ?? '실험실') + '」에 가면 얻습니다' : UNLOCK_HINT[t.unlock];
+const HOW: Record<string, string> = {
+  start: '처음부터 이 방에 있던 음반입니다.', lamp: '실험실의 전등을 낮춘 밤에 얻은 음반입니다.', ranked: '처음 랭킹전 무대에 오른 날 얻은 음반입니다.',
+  crisis: '판이 무너지기 직전에 들려온 음반입니다.', win: '이긴 날 얻은 음반입니다.', loss: '진 날 얻은 음반입니다.',
+  codex: '현상 도감을 모두 채우고 얻은 음반입니다.', ending: '마지막 문제를 풀고 얻은 음반입니다.',
+};
+const howFor = (t: Track) => t.unlock === 'world' ? '「' + (WORLDS.find(w => w.id === t.world)?.name ?? '실험실') + '」에서 얻은 음반입니다.' : HOW[t.unlock];
 let deck: TurntableView | null = null;
 let crackleOn = store.get('v1:crackle') !== '0';
+let shelfKeys: ((e: KeyboardEvent) => void) | null = null;
 function openShelf() {
   const back = () => { closeShelf(); title(true); };
   screen = 'shelf'; busy = true; titleToken++; // a title sequence still running must not take the screen back
   music.stop(.8); music.held = true; sound.ambience(false); // only the record is heard here
   $('hud').hidden = true; $('note').hidden = true;
   $('screen').className = 'shelf';
-  const sleeves = OST.map(t => {
-    const open = heard.has(t.no);
-    return '<button class="sleeve' + (open ? '' : ' locked') + '" data-no="' + t.no + '"' + (open ? ' data-tip-h="' + esc(t.title) + '" data-tip="' + esc(t.genre + ', ' + fmtDur(t.dur) + '. ' + t.role) + '"' : ' data-tip-h="' + String(t.no).padStart(2, '0') + '" data-tip="' + esc(hintFor(t)) + '"') + '><img alt="" src="' + sleeveArt(t, 240, !open).toDataURL() + '"></button>';
-  }).join('');
-  $('screen').innerHTML = '<div id="shelf">'
-    + '<div class="sh-head"><span class="lbl">음반장</span><b>衝 Original Soundtrack</b><span class="sh-count">' + heard.size + ' / ' + OST.length + '</span><button class="btn" id="sh-back">돌아가기 <span class="k">Esc</span></button></div>'
-    + '<div class="sh-deck" id="sh-deck"><p class="sh-help" id="sh-help">슬리브를 고르면 음반을 올립니다. 톤암을 끌어 원하는 곳에 내려놓을 수 있습니다.</p></div>'
-    + '<div class="sh-side"><div class="sh-now" id="sh-now"></div>'
+  const items = OST.map((t, i) => '<button class="item' + (heard.has(t.no) ? '' : ' locked') + '" data-i="' + i + '" aria-label="' + (heard.has(t.no) ? esc(t.title) : '잠긴 음반') + '">' + sleeveHtml(t, heard.has(t.no)) + '</button>').join('');
+  $('screen').innerHTML = '<div id="listen">'
+    + '<header class="ls-h"><span class="ls-k">聽音室</span><b>청음실</b><span class="ls-sub">衝 Original Soundtrack, ' + COMPOSER + '</span><span class="ls-count">' + heard.size + ' / ' + OST.length + '</span><button class="btn" id="sh-back">돌아가기 <span class="k">Esc</span></button></header>'
+    + '<section class="crate-wrap" id="crate-wrap"><div class="crate" id="crate">' + items + '</div><div class="crate-front" style="--planks:url(' + import.meta.env.BASE_URL + 'stage/planks_diff.jpg)"><span>衝</span><small>' + OST.length + ' RECORDS</small></div><p class="ls-hint">휠이나 ↑ ↓로 넘기고, 맨 앞의 음반을 누르면 꺼냅니다</p></section>'
+    + '<section class="hold" id="hold"><p class="ls-empty">상자에서 음반을 하나 꺼내 보세요</p></section>'
+    + '<section class="deckside"><div class="sh-deck" id="sh-deck"></div><div class="sh-now" id="sh-now"></div>'
     + '<div class="sh-ctl"><div class="seg" id="sh-rpm"><button data-r="33" class="on">33⅓</button><button data-r="45">45</button></div>'
-    + '<button class="btn sm" id="sh-cue">들기 / 내리기</button><button class="btn sm" id="sh-cover">덮개</button><button class="btn sm' + (crackleOn ? ' on' : '') + '" id="sh-crackle">지글 소리</button></div>'
-    + '<div class="sh-grid" id="sh-grid">' + sleeves + '</div></div></div>';
+    + '<button class="btn sm" id="sh-cue">들기 / 내리기</button><button class="btn sm" id="sh-cover">덮개</button><button class="btn sm' + (crackleOn ? ' on' : '') + '" id="sh-crackle">지글 소리</button></div></section></div>';
   stage.paused = true;
+  // ── the crate: the record in front stands up, the ones already flipped lie forward, the rest wait behind
+  const els = [...document.querySelectorAll<HTMLButtonElement>('#crate .item')];
+  let focus = 0;
+  const layout = (instant = false) => {
+    els.forEach((el, i) => {
+      const d = i - focus;
+      const v = d < 0
+        ? { z: 40 + d * 6, y: 96, rx: 74, b: .55, o: d < -3 ? 0 : 1 }
+        : { z: -d * 40, y: -d * 11, rx: -7, b: Math.max(.35, 1 - d * .11), o: d > 7 ? 0 : 1 };
+      el.style.zIndex = String(d < 0 ? 200 + d : 100 - d);
+      el.classList.toggle('front', d === 0);
+      gsap.to(el, { z: v.z, y: v.y, rotationX: v.rx, opacity: v.o, filter: 'brightness(' + v.b + ')', duration: instant ? 0 : .45, ease: 'power3.out', overwrite: true });
+    });
+  };
+  const flip = (to: number) => { const f = Math.max(0, Math.min(els.length - 1, to)); if (f === focus) return; focus = f; sound.key(); layout(); };
+  let wheelT = 0;
+  $('crate-wrap').addEventListener('wheel', e => { e.preventDefault(); if (performance.now() - wheelT < 110) return; wheelT = performance.now(); flip(focus + Math.sign(e.deltaY)); }, { passive: false });
+  els.forEach((el, i) => el.onclick = () => { if (i !== focus) { flip(i); return; } take(i); });
+  shelfKeys = e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); e.stopImmediatePropagation(); flip(focus + 1); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopImmediatePropagation(); flip(focus - 1); }
+    else if (e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); take(focus); }
+  };
+  document.addEventListener('keydown', shelfKeys, true);
+  // ── in your hands: the sleeve (turn it over for the notes) and the disc half out of it
+  let held = -1;
+  const take = (i: number) => {
+    const t = OST[i];
+    if (!heard.has(t.no)) { sound.miss(); gsap.fromTo(els[i], { x: -6 }, { x: 0, duration: .4, ease: 'elastic.out(1,.3)' }); toast(hintFor(t)); return; }
+    if (held === i) return;
+    held = i; sound.tick();
+    $('hold').innerHTML = '<div class="held"><div class="discwrap">' + discHtml(t) + '</div><div class="flip" id="flip"><div class="face f">' + sleeveHtml(t, true) + '</div><div class="face b">' + backHtml(t, howFor(t)) + '</div></div></div>'
+      + '<div class="hold-acts"><button class="btn" id="h-turn">뒤집어 보기</button><button class="btn main" id="h-play">턴테이블에 올리기</button></div>';
+    const from = els[i].getBoundingClientRect(), to = $('flip').getBoundingClientRect();
+    gsap.fromTo('#hold .held', { x: from.left - to.left, y: from.top - to.top, scale: from.width / to.width }, { x: 0, y: 0, scale: 1, duration: .7, ease: 'power3.inOut' });
+    gsap.fromTo('#hold .discwrap', { xPercent: 0 }, { xPercent: 40, duration: .9, delay: .55, ease: 'power2.out' });
+    gsap.fromTo('#hold .hold-acts', { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .4, delay: .8 });
+    let turned = false;
+    $('h-turn').onclick = () => { turned = !turned; sound.lid(); gsap.to('#flip', { rotationY: turned ? 180 : 0, duration: .8, ease: 'power3.inOut' }); $('h-turn').textContent = turned ? '앞면 보기' : '뒤집어 보기'; };
+    $('h-play').onclick = () => void put(t);
+  };
+  // the disc leaves the sleeve and is carried to the platter, then the 3D record takes over
+  const put = async (t: Track) => {
+    if (!deck) return;
+    const disc = document.querySelector<HTMLElement>('#hold .disc'), canvas = document.querySelector<HTMLElement>('#sh-deck canvas');
+    if (disc && canvas) {
+      const a = disc.getBoundingClientRect(), b = canvas.getBoundingClientRect(), ghost = disc.cloneNode(true) as HTMLElement;
+      ghost.classList.add('ghost'); Object.assign(ghost.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px' });
+      document.body.append(ghost); disc.style.visibility = 'hidden';
+      const tx = b.left + b.width * .43 - a.width / 2, ty = b.top + b.height * .5 - a.height / 2;
+      await new Promise<void>(r => gsap.to(ghost, { left: tx, top: ty, scale: .55, rotationX: 55, opacity: 0, duration: .9, ease: 'power2.inOut', onComplete: () => { ghost.remove(); r(); } }));
+      disc.style.visibility = '';
+    }
+    sound.unlock();
+    void deck.load(t.no, await labelArt(t));
+  };
+  // ── the turntable
   const now = () => {
     const el = document.getElementById('sh-now'); if (!el) return;
     const t = OST.find(x => x.no === deck?.loaded);
-    if (!t) { el.innerHTML = '<span class="lbl">재생 중인 음반 없음</span><b class="sh-title">衝</b><p>' + COMPOSER + '</p>'; return; }
+    if (!t) { el.innerHTML = '<span class="lbl">플래터가 비어 있습니다</span>'; return; }
     const p = music.playing === t.no ? music.position() : null;
-    el.innerHTML = '<span class="lbl">' + String(t.no).padStart(2, '0') + '  ' + t.role + '</span><b class="sh-title">' + esc(t.title) + '</b><p>' + esc(t.genre) + '</p>'
+    el.innerHTML = '<span class="lbl">SHOU-' + String(t.no).padStart(2, '0') + '  ' + esc(t.role) + '</span><b class="sh-title">' + esc(t.title) + '</b>'
       + '<div class="sh-time"><span>' + (p ? fmtDur(p.t) : deck?.state === 'lifted' ? '들림' : '0:00') + '</span><i><b style="width:' + (p ? Math.min(100, p.t / p.d * 100) : 0).toFixed(1) + '%"></b></i><span>' + fmtDur(t.dur) + '</span></div>';
   };
   deck = new TurntableView($('sh-deck'), {
-    play: f => {
-      const t = OST.find(x => x.no === deck?.loaded); if (!t) return;
-      sound.unlock(); music.playAt(t.no, f * (t.dur || 0)); if (crackleOn) sound.vinyl(true);
-    },
+    play: f => { const t = OST.find(x => x.no === deck?.loaded); if (!t) return; sound.unlock(); music.playAt(t.no, f * (t.dur || 0)); if (crackleOn) sound.vinyl(true); },
     stop: () => { music.stop(.5); sound.vinyl(false); },
     position: () => { if (!deck || music.playing !== deck.loaded) return null; const p = music.position(); return p ? p.t / p.d : null; },
     rate: r => { music.setRate(r); document.querySelectorAll('#sh-rpm button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.r === (r > 1 ? '45' : '33'))); },
@@ -1568,16 +1652,8 @@ function openShelf() {
     motor: on => sound.motor(on),
   });
   music.onEnd = () => { sound.vinyl(false); deck?.ended(); };
-  const ticker = window.setInterval(() => { if (!document.getElementById('shelf')) { clearInterval(ticker); return; } now(); }, 250);
+  const ticker = window.setInterval(() => { if (!document.getElementById('listen')) { clearInterval(ticker); return; } now(); }, 250);
   now();
-  document.querySelectorAll<HTMLButtonElement>('#sh-grid .sleeve').forEach(b => b.onclick = () => {
-    const no = Number(b.dataset.no), t = OST.find(x => x.no === no)!;
-    if (!heard.has(no)) { sound.miss(); toast(hintFor(t)); return; }
-    sound.unlock(); sound.tick();
-    document.querySelectorAll('#sh-grid .sleeve').forEach(x => x.classList.toggle('on', x === b));
-    $('sh-help').hidden = true;
-    void deck?.load(no, labelArt(t));
-  });
   document.querySelectorAll<HTMLButtonElement>('#sh-rpm button').forEach(b => b.onclick = () => deck?.setRpm(b.dataset.r === '45' ? 45 : 33));
   $('sh-cue').onclick = () => { sound.lift(); deck?.cue(); };
   $('sh-cover').onclick = () => deck?.toggleCover();
@@ -1586,10 +1662,12 @@ function openShelf() {
     sound.vinyl(crackleOn && deck?.state === 'playing');
   };
   $('sh-back').onclick = back;
-  gsap.fromTo('#shelf .sleeve', { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .35, stagger: .03, ease: 'power3.out', delay: .15 });
+  layout(true);
+  gsap.fromTo('#listen .ls-h, #listen .deckside, #listen .crate-front', { opacity: 0 }, { opacity: 1, duration: .6 });
 }
 function closeShelf() {
   deck?.dispose(); deck = null;
+  if (shelfKeys) { document.removeEventListener('keydown', shelfKeys, true); shelfKeys = null; }
   music.onEnd = () => {}; music.setRate(1); music.stop(.6); music.held = false; sound.ambience(true); sound.vinyl(false); sound.motor(false);
   stage.paused = false; busy = false;
 }
@@ -1603,7 +1681,7 @@ const CREDITS: [string, string][] = [
   ['기획, 개발, 음악', 'Red Nebula'],
   ['Original Soundtrack', '衝  The First Law  Drift  Nocturne  Absolute Zero  Inertia  Beyond Causality\nLights Out  Gambit  Sudden Death  Checkmate  Rematch  Paradox  After the Last Move'],
   ['체스 세트', '"A Beautiful Game", ASWF (MaterialX), glTF Ed Mackey, CC BY 4.0'],
-  ['범선', 'Poly Haven 「Ship Pinnace」, CC0'],
+  ['범선과 극장', 'Poly Haven 「Ship Pinnace」, 「Theater 01/02」, 「Black Painted Planks」, CC0'],
   ['바다와 구름', 'dli/waves, David Li (MIT)  /  takram three-geospatial (MIT)'],
   ['물리와 소리', 'Rapier (Apache-2.0)  /  모든 효과음은 실시간 합성'],
   ['', '끝까지 함께해 주셔서 고맙습니다.'],
@@ -1771,6 +1849,7 @@ $('btn-view').onclick = () => toggleView();
 document.addEventListener('keydown', e => {
   if (e.key === 'Alt' && screen === 'title' && !$('screen').classList.contains('dim')) { e.preventDefault(); stage.camLocked = !stage.camLocked; if (stage.camLocked) stage.resetCamera(); toast(stage.camLocked ? '시점을 고정했습니다' : '자유 시점입니다. 드래그해서 돌려 보세요'); return; }
   if (document.getElementById('intro')) return;
+  if (e.key === 'Tab' && pending && routes.length > 1) { e.preventDefault(); cycleRoute(e.shiftKey ? -1 : 1); return; }
   const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea');
   if (typing && e.key !== 'Escape') return;
   if ((e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.metaKey && screen !== 'boot') { toggleView(); return; }
@@ -1808,12 +1887,15 @@ document.addEventListener('keydown', e => {
   else if (e.key.toLowerCase() === 'r') stage.resetCamera();
 });
 stage.onSquare = (s, b) => { void onSquare(s, b); };
+// the wheel picks between two cushion routes while they are on offer (otherwise it zooms)
+let wheelAt = 0;
+window.addEventListener('wheel', e => { if (pending && routes.length > 1) { e.preventDefault(); e.stopPropagation(); if (performance.now() - wheelAt > 280) { wheelAt = performance.now(); cycleRoute(e.deltaY > 0 ? 1 : -1); } } }, { capture: true, passive: false });
 stage.onHover = onHover;
 buildLogo();
 void boot();
 
 if (import.meta.env.DEV) Object.assign(window, { shou: {
-  stage, music, playEnding, get deck() { return deck; }, openShelf, openOnline, faceOff, get pos() { return pos; }, newGame, experiment, controls, title, commit, onSquare, openBook, openCodex, openPuzzle, PUZZLES, register,
+  stage, music, playEnding, goWorld, resetBoard, get deck() { return deck; }, openShelf, openOnline, faceOff, get pos() { return pos; }, newGame, experiment, controls, title, commit, onSquare, openBook, openCodex, openPuzzle, PUZZLES, register,
   click: (s: string) => onSquare(parse(s), 0), hover: (s: string) => onHover(parse(s)),
   pick: (o: number) => (document.querySelector('[data-o="' + o + '"]') as HTMLButtonElement)?.click(),
   setMode: (m: Mode) => { mode = m; }, legal: () => legal(pos, mode), unlockAll: () => store.set('v1:allopen', '1'),

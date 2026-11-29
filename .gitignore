@@ -3,3 +3,6 @@ dist/
 .claude/
 *.log
 .env*.local
+
+# raw stills photographed in the game (baked into public/covers)
+tools/stills/

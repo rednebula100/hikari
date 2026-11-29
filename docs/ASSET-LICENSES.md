@@ -24,3 +24,11 @@ All sounds are synthesized at runtime. No GPL code is used.
 | Original soundtrack, 14 tracks (`public/music/`) | music | © Red Nebula, the author's own work |
 | Lucide icons `volume-2`, `volume-x` (paths inlined) | sound button | ISC |
 | ffmpeg-static (dev tool only, not shipped) | encodes the OST masters | GPL/LGPL binary, build-time only |
+
+## v1.2
+| 자산 | 용도 | 라이선스 |
+|---|---|---|
+| Poly Haven 「Theater 01」, 「Theater 02」 HDRI (8K 톤매핑 JPG를 6K로 줄임, 1K HDR) | 랭킹전 극장 배경과 환경광 | CC0 |
+| Poly Haven 「Black Painted Planks」 (2K) | 무대 바닥, 청음실 레코드 상자 | CC0 |
+| Archivo (Omnibus-Type, Google Fonts) | 청음실 음반 서체 | SIL OFL 1.1 |
+| 음반 표지 14장 | 게임 화면을 직접 찍어 가공 (`tools/bake-covers.py`) | 자체 제작 |

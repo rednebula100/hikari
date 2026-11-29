@@ -63,6 +63,18 @@ export class Chalk {
     const r: P = [b[0] - h * Math.cos(ang + 0.45), b[1] - h * Math.sin(ang + 0.45)];
     this.path([l, b, r], { ...o, dash: undefined, delay: (o.delay ?? 0) + (o.dur ?? 220) * 0.9, dur: o.dur === 0 ? 0 : 90 });
   }
+  /** An arrow along a bent route (a bishop's cushion shot): trimmed at both ends, a small rebound mark at each bend. */
+  route(pts: P[], o: Parameters<Chalk['path']>[1] & { trimStart?: number; trimEnd?: number; head?: number } = {}) {
+    const q = pts.map(p => [p[0], p[1]] as P), cut = (a: P, b: P, r: number): P => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [a[0] + (b[0] - a[0]) / d * r, a[1] + (b[1] - a[1]) / d * r]; };
+    if (q.length < 2) return;
+    q[0] = cut(q[0], q[1], o.trimStart ?? .46);
+    q[q.length - 1] = cut(q[q.length - 1], q[q.length - 2], o.trimEnd ?? .46);
+    if (q.length === 2) return this.arrow(q[0], q[1], o);
+    // the bent part as one stroke, then the head on the last leg
+    this.path(q.slice(0, -1), o);
+    this.arrow(q[q.length - 2], q[q.length - 1], { ...o, delay: (o.delay ?? 0) + (o.dur ?? 220) * .8 });
+    for (const b of q.slice(1, -1)) this.circle(b, .13, { ...o, dash: undefined, width: (o.width ?? .07) * .8, delay: (o.delay ?? 0) + (o.dur ?? 220) * .7, dur: 80 });
+  }
   /** `sweep` < 1 draws only that fraction of the ring (used to show impulse). */
   circle(c: P, r: number, o: Parameters<Chalk['path']>[1] & { sweep?: number; start?: number } = {}) {
     const pts: P[] = [], sw = o.sweep ?? 1.04, a0 = o.start ?? .3, n = Math.max(8, Math.round(48 * sw));
