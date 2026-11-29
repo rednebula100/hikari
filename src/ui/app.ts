@@ -1635,7 +1635,7 @@ function listenUI() {
   const items = OST.map((t, i) => '<button class="item' + (heard.has(t.no) ? '' : ' locked') + '" data-i="' + i + '" aria-label="' + (heard.has(t.no) ? esc(t.title) : '잠긴 음반') + '">' + sleeveHtml(t, heard.has(t.no)) + '</button>').join('');
   $('screen').innerHTML = '<div id="listen">'
     + '<header class="ls-h"><span class="ls-k">聽音室</span><b>청음실</b><span class="ls-sub">衝 Original Soundtrack, ' + COMPOSER + '</span><span class="ls-count">' + heard.size + ' / ' + OST.length + '</span><button class="btn" id="sh-back">돌아가기 <span class="k">Esc</span></button></header>'
-    + '<section class="crate-wrap" id="crate-wrap"><div class="crate" id="crate">' + items + '</div><div class="crate-front" style="--planks:url(' + import.meta.env.BASE_URL + 'stage/planks_diff.jpg)"><span>衝</span><small>' + OST.length + ' RECORDS</small></div><p class="ls-hint">끌거나 휠, ↑ ↓로 넘기고 맨 앞의 음반을 누르면 꺼냅니다</p></section>'
+    + '<section class="crate-wrap" id="crate-wrap"><div class="crate" id="crate">' + items + '</div><div class="crate-front" style="--planks:url(' + new URL(import.meta.env.BASE_URL + 'stage/planks_diff.jpg', location.href).href + ')"><span>衝</span><small>' + OST.length + ' RECORDS</small></div><p class="ls-hint">끌거나 휠, ↑ ↓로 넘기고 맨 앞의 음반을 누르면 꺼냅니다</p></section>'
     + '<aside class="ls-side"><section class="hold" id="hold"><p class="ls-empty">상자에서 음반을 하나 꺼내 보세요</p></section>'
     + '<div class="sh-now" id="sh-now"></div>'
     + '<div class="sh-ctl"><div class="seg" id="sh-kind">' + (['a', 'b'] as DeckKind[]).map(k => '<button data-k="' + k + '" class="' + (k === deckKind ? 'on' : '') + '">' + DECK_NAME[k] + '</button>').join('') + '</div>'

@@ -11,10 +11,13 @@ function deriveKey() {
 export async function openSealed(url: string, progress?: (f: number) => void): Promise<ArrayBuffer> {
   const res = await fetch(url); if (!res.ok) throw new Error('model ' + res.status);
   const total = Number(res.headers.get('content-length')) || 0, reader = res.body?.getReader();
+  // The host may gzip the file: content-length is then the compressed size, so collect the chunks as they come
+  // and use what actually arrived (a fixed buffer left trailing zeros and the seal check failed on the live site).
   let buf: Uint8Array<ArrayBuffer>;
-  if (reader && total) {
-    buf = new Uint8Array(total); let at = 0;
-    for (;;) { const { done, value } = await reader.read(); if (done) break; buf.set(value, at); at += value.length; progress?.(at / total * .9); }
+  if (reader) {
+    const parts: Uint8Array[] = []; let at = 0;
+    for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); at += value.length; if (total) progress?.(Math.min(at / total, 1) * .9); }
+    buf = new Uint8Array(at); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
   } else buf = new Uint8Array(await res.arrayBuffer());
   if (buf[0] !== 0x53 || buf[1] !== 0x48 || buf[2] !== 0x4f || buf[3] !== 0x55) throw new Error('not a sealed model');
   key ??= deriveKey();
