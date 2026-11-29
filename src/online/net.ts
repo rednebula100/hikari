@@ -7,7 +7,7 @@ import type { Side } from '../engine/rules'
 export const SERVER_URL = ((import.meta.env.VITE_SERVER_URL as string | undefined) ?? '').replace(/\/+$/, '')
 export const configured = () => !!SERVER_URL
 
-export interface PlayerCard { uid: string | null; name: string; guest: boolean; rating: number; provisional: boolean; games: number }
+export interface PlayerCard { uid: string | null; name: string; guest: boolean; rating: number; provisional: boolean; games: number; bot?: boolean }
 export type NetState =
   | { s: 'off' }                                   // no server configured in this build
   | { s: 'waking'; tries: number; since: number } // free Render instances sleep after 15 idle minutes
@@ -16,7 +16,7 @@ export type NetState =
   | { s: 'error'; message: string }
 export type QueueState =
   | { state: 'idle' }
-  | { state: 'searching'; tc: string; since: number; range?: number | null }
+  | { state: 'searching'; tc: string; since: number; range?: number | null; botAt?: number; searching?: number }
   | { state: 'error'; reason: 'login' | 'tc' | 'twice' | 'server' | string }
 
 type Listener<T> = (v: T) => void
@@ -140,6 +140,15 @@ function wrap(r: SdkRoom, color: Side, tc: string, opponent: PlayerCard, ev: Mat
   }
 }
 
+/** A guest with no account is known by a random id kept on this device (its rating lasts while the server runs). */
+function guestId() {
+  try {
+    let id = localStorage.getItem('v1:guest')
+    if (!id) { id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 20); localStorage.setItem('v1:guest', id) }
+    return id
+  } catch { return undefined }
+}
+
 /** Connects (idempotent). Resolves when the lobby is joined or the attempt failed. */
 export async function connect() {
   if (!configured()) { net.set({ s: 'off' }); return }
@@ -156,7 +165,7 @@ export async function connect() {
     // the server verifies the Firebase ID token itself; without one we join as a guest
     // dev builds against a RANKED_DEV server (no Firebase) identify by a per-tab name
     const dev = import.meta.env.DEV ? (sessionStorage.getItem('devname') ?? (sessionStorage.setItem('devname', '개발' + Math.floor(Math.random() * 900 + 100)), sessionStorage.getItem('devname'))) : undefined
-    const r = await client.joinOrCreate('lobby', { token: await idToken().catch(() => null), dev })
+    const r = await client.joinOrCreate('lobby', { token: await idToken().catch(() => null), dev, guest: guestId() })
     room = r
     let online = 0, signed = 0, ping = 0, searching: Record<string, number> = {}
     let you: PlayerCard = { uid: null, name: '손님', guest: true, rating: 1500, provisional: true, games: 0 }

@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.3.0. the machine hall, ranked for everyone, the automaton, alkkagi (2026-11-29)
+- **Fixed: the record players did not load on the live site.** GitHub Pages gzips the sealed files, so content-length was
+  the compressed size and the buffer kept trailing zeros; the seal check failed. The chunks are now collected as they
+  arrive. The crate front's texture path is absolute.
+- **The machine hall.** A round opening in the lab table, closed by two leaves that slide away under the top; below,
+  a hall (34 wide, 48 deep) instead of a shaft. The platform rides four lead screws (the worm's own thread swept along
+  its lead) down 30 units into the dark. The screw pinions mesh one 168-tooth internal ring that keeps them together;
+  four more pinions in the ring; a motor and a 1:1 bevel pair under the far one; on the far wall a cascade of compound
+  gears that slows at every stage. All teeth and phases from @rulecad/gears; `tools/assets/machine.mjs` checks every
+  meshing pair for interference at five angles and throws on a clash. Sixteen veils of black darken it by depth.
+- **Ranked for everyone**: guests play without signing in (a device id; ratings kept in the server's memory).
+- **Matchmaking screen**: a Newton's cradle of pieces; the swing is the search window, a wind-up key counts down to the
+  automaton; the far piece lights up (a person) or shows its gear (the automaton) and flies off its thread.
+- **피아놀라, the automaton**: sits down after 20 s alone (40 s if others are searching), rated near you, strength from
+  `skillFor(rating)` (depth, noise and slips all continuous in rating), thinks on a worker thread, spends its clock like
+  a person, always marked as a machine.
+- **彈 알까기 as a rule**: flick one of your pieces per turn; the side whose king leaves the board loses.
+- Board coordinates engraved on the frame, upright for the side you play. Problem goals in chess terms: 잡으세요,
+  n수 메이트; 짓밟기 for the knight's landing, 프로모션 for promotion.
+- Design for custom problems (문제 공방): docs/DESIGN-v1.3.md.
+
 ## 1.2.0. the clockwork lift, two record players, ranked sign-in (2026-11-29)
 - **The listening room rises out of the lab table.** A square of the table is the top of a platform: it unbolts and
   sinks into an iron-lined shaft on a roller chain while the drive on the far wall turns (a chain sprocket and a

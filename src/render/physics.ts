@@ -21,6 +21,8 @@ export class Debris {
   private groundHalf = 40;
   private rest = new Map<RapierNS.RigidBody, number>();
   onImpact: (mass: number, speed: number) => void = () => {};
+  /** how many bodies may live at once (captured debris keeps the newest; the flicking game needs the whole set) */
+  max = MAX;
 
   /** Load the engine lazily (after the lab is lit) and build the static room: table, board slab, frame, rulers. */
   init(box: T.Box3, surface: number) {
@@ -72,6 +74,8 @@ export class Debris {
     this.rest.delete(t.body); this.world?.removeRigidBody(t.body); this.live = this.live.filter(x => x !== t);
   }
   get active() { return this.live.some(t => !t.body.isSleeping()); }
+  /** Everything (where asked) has (all but) stopped: asleep, or slower than a hair (packed pieces can jitter without sleeping). */
+  calm(where: (x: number, y: number, z: number) => boolean = () => true) { return this.live.every(t => { if (t.body.isSleeping()) return true; const p = t.body.translation(); if (!where(p.x, p.y, p.z)) return true; const v = t.body.linvel(), w = t.body.angvel(); return Math.hypot(v.x, v.y, v.z) < .06 && Math.hypot(w.x, w.y, w.z) < .1; }); }
 
   /** Hand a piece to the physics world with a velocity (world units/s) and a little spin. */
   throw(obj: T.Object3D, hull: Float32Array, vel: T.Vector3, mass: number, spin = true) {
@@ -85,7 +89,7 @@ export class Debris {
     const shape = R.ColliderDesc.convexHull(hull) ?? R.ColliderDesc.cylinder(.3, .25);
     w.createCollider(shape.setDensity(1 + mass * .15).setFriction(.55).setRestitution(.28), body);
     this.live.push({ obj, body, v: vel.clone(), born: performance.now(), mass });
-    while (this.live.length > MAX) this.drop(this.live[0]);
+    while (this.live.length > this.max) this.drop(this.live[0]);
     return true;
   }
 

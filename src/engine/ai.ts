@@ -54,11 +54,26 @@ function search(p: Pos, depth: number, alpha: number, beta: number, mode: Mode):
   return best
 }
 
+/** How a player of the machine plays: search depth, noise on its judgement, and how often it slips. */
+export interface Skill { depth: number; noise: number; blunder: number }
+export const LEVEL_SKILL: Record<Level, Skill> = { 1: { depth: 1, noise: 1.2, blunder: 0 }, 2: { depth: 2, noise: .15, blunder: 0 }, 3: { depth: 3, noise: .04, blunder: 0 } }
+/**
+ * The ranked automaton's strength for a rating, continuous in every term: it searches deeper (one ply at 1000 and
+ * below, two up to 1500, three above), its judgement is less noisy (1.5 pawns of noise at 600, falling by e every
+ * 330 points to a floor of 0.02), and it slips less often (a wild move 22% of the time at 600, none from 1170 on).
+ */
+export function skillFor(rating: number): Skill {
+  const r = Math.max(600, Math.min(2400, rating))
+  return { depth: r < 1000 ? 1 : r < 1500 ? 2 : 3, noise: Math.max(.02, 1.5 * Math.exp(-(r - 600) / 330)), blunder: Math.max(0, .22 - (r - 600) / 2600) }
+}
+
 export function choose(p: Pos, mode: Mode, level: Level, random: () => number, history: readonly string[] = []): Move | null {
+  return chooseWith(p, mode, LEVEL_SKILL[level], random, history)
+}
+export function chooseWith(p: Pos, mode: Mode, skill: Skill, random: () => number, history: readonly string[] = []): Move | null {
   const ms = legal(p, mode)
   if (!ms.length) return null
-  const depth = level === 1 ? 1 : level === 2 ? 2 : 3
-  const noise = level === 1 ? 1.2 : level === 2 ? 0.15 : 0.04
+  const depth = skill.depth, noise = skill.blunder > 0 && random() < skill.blunder ? skill.noise * 6 + 1 : skill.noise // a slip: this move is judged badly
   let best: Move | null = null, bestV = -Infinity
   for (const m of order(p, ms)) {
     const r = make(p, m, mode)

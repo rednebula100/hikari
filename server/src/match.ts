@@ -4,6 +4,7 @@ import { Room, type Client } from '@colyseus/core'
 import { START, fromFen, legal, make, status, toFen, type Move, type Pos, type Side } from '../../src/engine/rules.ts'
 import { ChessClock, TIME_CONTROLS } from './clock.ts'
 import { recordAbort, recordGame, type Player, type RatingChange, type Result } from './firebase.ts'
+import { humanDelay, think } from './bot.ts'
 
 export const FIRST_MOVE_MS = 25_000
 export const RECONNECT_S = 40
@@ -11,7 +12,7 @@ const MAX_LAG_COMP = 300
 /** The opponent's clock waits while the move is animated on both screens. */
 export const graceFor = (busy: boolean) => (busy ? 2_200 : 700)
 
-export interface MatchOptions { tc: string; white: Player; black: Player; seats: { w: string; b: string } }
+export interface MatchOptions { tc: string; white: Player; black: Player; seats: { w: string; b: string }; bot?: Side }
 type Wire = { from: number; to: number; promo?: string; via?: number }
 const uci = (m: Move) => m.from + '-' + m.to + (m.promo ?? '') + (m.via !== undefined ? '@' + m.via : '')
 
@@ -31,12 +32,16 @@ export class MatchRoom extends Room {
   private startedAt = Date.now()
   private firstMoveTimer: { clear(): void } | null = null
   private away: Partial<Record<Side, number>> = {}
+  /** the automaton's colour, if it plays here */
+  private bot: Side | null = null
+  private lastGrace = 0
 
   onCreate(o: MatchOptions) {
     this.o = o
     const tc = TIME_CONTROLS.find(t => t.id === o.tc) ?? TIME_CONTROLS[1]
     this.chess = new ChessClock(tc.baseMs, tc.incMs)
     this.setMetadata({ tc: tc.id, white: o.white.name, black: o.black.name })
+    if (o.bot) { this.bot = o.bot; this.sessionOf[o.bot] = 'automaton'; this.maxClients = 1 }
     void this.setPrivate(true)
 
     this.onMessage('move', (c: Client, w: Wire) => this.onMove(c, w))
@@ -67,6 +72,7 @@ export class MatchRoom extends Room {
       this.firstMoveTimer?.clear()
       this.firstMoveTimer = this.clock_(FIRST_MOVE_MS, () => { if (this.moves.length === 0) this.abort('firstmove') })
       this.broadcast('start', { firstMoveMs: FIRST_MOVE_MS, server: Date.now() })
+      this.botTurn()
     }
   }
 
@@ -102,6 +108,36 @@ export class MatchRoom extends Room {
     if (this.over || !side || side !== this.pos.turn) return client.send('reject', { reason: 'turn', sync: this.syncState(side ?? 'w') })
     const m = legal(this.pos, 'clash').find(x => x.from === w.from && x.to === w.to && (x.promo ?? undefined) === (w.promo ?? undefined) && (x.via ?? undefined) === (w.via ?? undefined))
     if (!m) return client.send('reject', { reason: 'illegal', sync: this.syncState(side) })
+    this.apply(side, m)
+    this.botTurn()
+  }
+
+  /** The automaton's turn: it thinks on the worker, then waits as long as a person would before pressing the clock. */
+  private botTurn() {
+    const me = this.bot
+    if (!me || this.over || this.pos.turn !== me || (this.sessionOf.w === undefined || this.sessionOf.b === undefined)) return
+    if (status(this.pos, 'clash', this.history).over) return // the game ends after the last animation
+    const ply = this.moves.length, t0 = Date.now(), rating = (me === 'w' ? this.o.white : this.o.black).rating
+    const choices = legal(this.pos, 'clash').length
+    void think(this.pos, rating, this.history.concat(toFen(this.pos, false))).then(m => {
+      if (this.over || this.moves.length !== ply || this.pos.turn !== me) return
+      if (!m) { this.end(me === 'w' ? '0-1' : '1-0', 'resign'); return }
+      const left = this.chess.remaining(me, Date.now())
+      // the first move waits for the face-off and the stage to settle on the other screen
+      const wait = Math.max(ply === 0 ? 4_000 : this.lastGrace, humanDelay(left, ply, choices, rating)) - (Date.now() - t0)
+      this.clock_(Math.max(0, wait), () => {
+        if (this.over || this.moves.length !== ply) return
+        // a draw offered to the automaton: it takes it in a level ending late in the game, otherwise it plays on
+        if (this.drawOffer && this.drawOffer !== me) {
+          if (ply > 80) return this.end('1/2-1/2', 'agreement')
+          this.drawOffer = null; this.broadcast('draw', { offer: null, declined: me })
+        }
+        this.apply(me, m)
+      })
+    })
+  }
+
+  private apply(side: Side, m: Move) {
     const now = Date.now()
     // lag compensation: give back half the measured round trip (capped)
     const credited = Math.min(MAX_LAG_COMP, this.rtt[side] / 2)
@@ -116,7 +152,7 @@ export class MatchRoom extends Room {
     this.moves.push(uci(m))
     if (this.drawOffer && this.drawOffer !== side) this.drawOffer = null // moving declines a pending offer
     const busy = !!(r.out.clash || r.out.stomp || r.out.removed.length || r.out.collapse?.length || r.out.shock)
-    const grace = graceFor(busy)
+    const grace = graceFor(busy); this.lastGrace = grace
 
     // clocks start once both sides have made their first move
     if (this.moves.length === 1) {
@@ -168,7 +204,7 @@ export class MatchRoom extends Room {
   }
 
   private syncState(you: Side) {
-    const now = Date.now(), p = (x: Player) => ({ name: x.name, rating: Math.round(x.rating), provisional: x.rd > 110, guest: x.guest })
+    const now = Date.now(), p = (x: Player) => ({ name: x.name, rating: Math.round(x.rating), provisional: !x.bot && x.rd > 110, guest: x.guest, bot: !!x.bot })
     return {
       you, tc: this.o.tc, white: p(this.o.white), black: p(this.o.black), moves: this.moves, clock: this.chess.snapshot(now),
       server: now, drawOffer: this.drawOffer, over: this.over, away: this.away,

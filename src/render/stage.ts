@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Lift } from './lift';
+import { Lift, OPENING } from './lift';
 import { loadPhone } from './props';
 import { loadSet, type ChessSet } from './assets';
 import { Chalk } from './chalk';
@@ -239,12 +239,40 @@ export class Stage {
     const box = new T.Box3().setFromObject(this.board);
     this.buildRoom(box);
     this.chalk = new Chalk(box.max.y - .002); // above the raised frame so margin notes stay visible
-    this.scene.add(this.chalk.mesh, this.ghosts, this.flashLight);
+    this.coords = this.coordLabels(box);
+    this.scene.add(this.chalk.mesh, this.ghosts, this.flashLight, this.coords);
     this.hoverMesh.rotation.x = -Math.PI / 2; this.hoverMesh.visible = false; this.scene.add(this.hoverMesh);
     this.buildTiles();
     this.buildQuakeTiles();
     this.debris.onImpact = (m, v) => this.sound.thud(m, v);
     setTimeout(() => void this.debris.init(box, this.surface), 400); // after first paint: the WASM engine loads lazily
+  }
+
+  /** Files and ranks engraved into the frame, read like a tournament board: upright for the side the camera sits on. */
+  coords!: T.Mesh;
+  private coordSide: 'w' | 'b' = 'w';
+  private coordDraw: (side: 'w' | 'b') => void = () => {};
+  private coordLabels(box: T.Box3) {
+    const R = Math.max(box.max.x, -box.min.x, box.max.z, -box.min.z), N = 2048, cv = document.createElement('canvas'); cv.width = cv.height = N;
+    const g = cv.getContext('2d')!, px = (v: number) => (v + R) / (2 * R) * N, m = 4 + (R - 4) * .36;
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+    this.coordDraw = side => {
+      g.clearRect(0, 0, N, N);
+      g.font = '600 ' + Math.round(N / (2 * R) * .3) + "px 'Hahmlet','Noto Serif KR',serif"; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const put = (t: string, x: number, z: number) => {
+        g.save(); g.translate(px(x), px(z)); if (side === 'w') g.rotate(Math.PI);
+        g.fillStyle = 'rgba(0,0,0,.55)'; g.fillText(t, 0, 2); g.fillStyle = 'rgba(214,184,122,.92)'; g.fillText(t, 0, 0); g.restore();
+      };
+      for (let i = 0; i < 8; i++) {
+        const f = 'abcdefgh'[i], r = String(i + 1);
+        put(f, X(i), -m); put(f, X(i), m); put(r, m, Z(i * 8)); put(r, -m, Z(i * 8));
+      }
+      tex.needsUpdate = true; this.coordSide = side;
+    };
+    this.coordDraw('w');
+    const mesh = new T.Mesh(new T.PlaneGeometry(2 * R, 2 * R), new T.MeshStandardMaterial({ map: tex, transparent: true, roughness: .35, metalness: .6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    mesh.rotation.x = -Math.PI / 2; mesh.position.y = box.max.y + .003; mesh.renderOrder = 1;
+    return mesh;
   }
 
   // ── the night physics lab ──────────────────────────────────────────────
@@ -282,11 +310,11 @@ export class Stage {
     w.fillStyle = '#20150f'; w.fillRect(0, 0, 1024, 1024);
     for (let i = 0; i < 260; i++) { w.strokeStyle = `rgba(${60 + Math.random() * 30},${38 + Math.random() * 18},${24},${.08 + Math.random() * .12})`; w.lineWidth = 1 + Math.random() * 3; w.beginPath(); const y = Math.random() * 1024; w.moveTo(0, y); for (let x = 0; x <= 1024; x += 64) w.lineTo(x, y + Math.sin(x / 140 + i) * 6); w.stroke(); }
     const wt = new T.CanvasTexture(wood); wt.wrapS = wt.wrapT = T.RepeatWrapping; wt.repeat.set(3, 3); wt.colorSpace = T.SRGBColorSpace;
-    // the table has a square cut under the board: the top of the clockwork lift (청음실), flush until it moves
-    const cut = (box.max.x - box.min.x) / 2 + .05, top = new T.Shape();
+    // the table has a round opening round the board: the top of the clockwork lift (청음실), closed by two leaves
+    const top = new T.Shape();
     top.moveTo(-30, -30); top.lineTo(30, -30); top.lineTo(30, 30); top.lineTo(-30, 30); top.closePath();
-    const opening = new T.Path(); opening.moveTo(-cut, -cut); opening.lineTo(-cut, cut); opening.lineTo(cut, cut); opening.lineTo(cut, -cut); opening.closePath(); top.holes.push(opening);
-    const tableGeo = new T.ShapeGeometry(top), tp = tableGeo.attributes.position, tuv = tableGeo.attributes.uv;
+    const opening = new T.Path(); opening.absarc(0, 0, OPENING, 0, Math.PI * 2, true); top.holes.push(opening);
+    const tableGeo = new T.ShapeGeometry(top, 64), tp = tableGeo.attributes.position, tuv = tableGeo.attributes.uv;
     for (let i = 0; i < tp.count; i++) tuv.setXY(i, (tp.getX(i) + 30) / 60, (tp.getY(i) + 30) / 60);
     const table = this.table = new T.Mesh(tableGeo, new T.MeshStandardMaterial({ map: wt, roughness: .55, metalness: .05 }));
     table.rotation.x = -Math.PI / 2; table.position.y = box.min.y - .002; table.receiveShadow = true;
@@ -295,18 +323,21 @@ export class Stage {
     void loadPhone().then(p => {
       const k = 21; p.scale.setScalar(k);
       const b = new T.Box3().setFromObject(p);
-      p.position.set(-8.4, box.min.y - b.min.y, 7.2); p.rotation.y = Math.PI + .7;
+      p.position.set(-12.2, box.min.y - b.min.y, 9.4); p.rotation.y = Math.PI + .62;
       this.lab.add(p); this.shadowDirty = true;
     }).catch(e => console.warn('phone', e));
-    this.lift = new Lift(box.min.y, cut, table.material as T.Material);
-    this.lab.add(this.lift.group);
-    // brass rulers along the cliff edges
+    // brass rulers along the cliff edges (they ride the platform with the board)
     const brass = new T.MeshStandardMaterial({ color: 0xb08a4a, metalness: .95, roughness: .28 });
     const inner = (box.max.x - box.min.x) / 2 + .07, outer = inner + .22;
+    this.lift = new Lift(box.min.y, outer, table.material as T.Material);
+    this.lab.add(this.lift.group);
+    // a brass seam round the opening: the only hint that the floor is a door
+    const seam = new T.Mesh(new T.RingGeometry(OPENING, OPENING + .07, 128, 1), brass);
+    seam.rotation.x = -Math.PI / 2; seam.position.y = box.min.y + .001; this.floor.add(seam);
     const ring = new T.Shape(); ring.moveTo(-outer, -outer); ring.lineTo(outer, -outer); ring.lineTo(outer, outer); ring.lineTo(-outer, outer); ring.closePath();
     const hole = new T.Path(); hole.moveTo(-inner, -inner); hole.lineTo(-inner, inner); hole.lineTo(inner, inner); hole.lineTo(inner, -inner); hole.closePath(); ring.holes.push(hole);
     const rulers = new T.Mesh(new T.ExtrudeGeometry(ring, { depth: .05, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelSegments: 2 }), brass);
-    rulers.rotation.x = -Math.PI / 2; rulers.position.y = box.min.y; rulers.castShadow = rulers.receiveShadow = true; this.floor.add(rulers);
+    rulers.rotation.x = -Math.PI / 2; rulers.position.y = box.min.y; rulers.castShadow = rulers.receiveShadow = true; this.floor.add(rulers); this.rulers = [rulers];
     // engraved ticks along each edge, like a real rule
     const tickGeo = new T.BoxGeometry(.012, .004, .07), tickMat = new T.MeshStandardMaterial({ color: 0x3a2a14, metalness: .4, roughness: .6 });
     const ticks = new T.InstancedMesh(tickGeo, tickMat, 4 * 40), o = new T.Object3D(); let n = 0;
@@ -315,7 +346,7 @@ export class Stage {
       const [x, z] = side === 0 ? [u, -w] : side === 1 ? [u, w] : side === 2 ? [-w, u] : [w, u];
       o.position.set(x, box.min.y + .064, z); o.rotation.y = side < 2 ? 0 : Math.PI / 2; o.scale.set(1, 1, len); o.updateMatrix(); ticks.setMatrixAt(n++, o.matrix);
     }
-    this.floor.add(ticks);
+    this.floor.add(ticks); this.rulers.push(ticks);
     // blackboard far behind Black: the match is written up as it happens
     const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 1024;
     const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace;
@@ -351,7 +382,7 @@ export class Stage {
   sync(pos: Pos, bump = true) {
     this.shadowDirty = true;
     this.setFallen(pos.fallen ?? 0);
-    if (bump) { this.epoch++; this.railLight(false, []); this.camOverride = null; this.debris.clear(); }
+    if (bump) { this.epoch++; this.railLight(false, []); this.camOverride = null; this.debris.clear(); this.debris.max = 14; }
     const live = new Set<string>();
     pos.board.forEach((p, s) => {
       if (!p) return;
@@ -971,8 +1002,43 @@ export class Stage {
     return o;
   }
   /** Every piece on the title board becomes a resting rigid body (once). */
-  private physicalize() {
-    for (const [id, o] of [...this.pieces]) { o.updateMatrixWorld(); if (this.debris.throw(o, this.hull(o), new T.Vector3(), MASS[o.userData.kind as Kind] ?? 3, false)) { this.pieces.delete(id); this.wob.delete(id); } }
+  private physicalize(shrink = 1) {
+    for (const [id, o] of [...this.pieces]) {
+      o.updateMatrixWorld();
+      let hull = this.hull(o);
+      if (shrink !== 1) { hull = hull.slice(); for (let i = 0; i < hull.length; i += 3) { hull[i] *= shrink; hull[i + 2] *= shrink; } }
+      if (this.debris.throw(o, hull, new T.Vector3(), MASS[o.userData.kind as Kind] ?? 3, false)) { this.pieces.delete(id); this.wob.delete(id); }
+    }
+  }
+  // ── 알까기 as a rule: the same flick, turn by turn ──
+  /** whose pieces may be picked up (null: anyone's, as on the title) */
+  flickSide: Side | null = null;
+  /** No more chess moves: every piece on the board becomes a resting body. */
+  flickStart() { this.debris.max = 40; this.physicalize(.9); } // a whole set stands close: a hair of room between neighbours
+  /** Every body of the flicking game, and whether it is still on the board. */
+  flickPieces() {
+    return this.debris.objects().filter(o => o.userData.kind).map(o => ({
+      obj: o, side: o.userData.side as Side, kind: o.userData.kind as Kind, x: o.position.x, z: o.position.z,
+      on: Math.abs(o.position.x) < 4.05 && Math.abs(o.position.z) < 4.05 && o.position.y > this.surface - .3,
+    }));
+  }
+  /** Flick a piece: `pull` is the drag (scene units, at most 4), as a player's hand would give it. */
+  flickShoot(o: T.Object3D, pull: { x: number; z: number }) { const v = new T.Vector3(pull.x, 0, pull.z); this.debris.push(o, v.clone().multiplyScalar(4.2)); this.sound.clack(4, v.length()); }
+  /** Resolves once everything has come to rest (or after `maxMs`). */
+  flickSettle(maxMs = 8000) {
+    // settled = nothing on (or at the edge of) the board has moved more than a hair over the last half second; a piece
+    // rocking on its foot or one rolling away across the table does not hold the game up
+    const t0 = performance.now(), snaps: { t: number; at: Map<T.Object3D, [number, number]> }[] = [];
+    return new Promise<void>(res => {
+      const check = () => {
+        const now = performance.now(), at = new Map<T.Object3D, [number, number]>();
+        for (const o of this.debris.objects()) if (Math.abs(o.position.x) < 4.6 && Math.abs(o.position.z) < 4.6 && o.position.y > this.surface - .6) at.set(o, [o.position.x, o.position.z]);
+        snaps.push({ t: now, at }); while (snaps.length && now - snaps[0].t > 520) snaps.shift();
+        const old = snaps[0], still = now - t0 > 700 && now - old.t > 400 && [...at].every(([o, [x, z]]) => { const p = old.at.get(o); return !!p && Math.hypot(x - p[0], z - p[1]) < .03; });
+        if (still || now - t0 > maxMs) res(); else setTimeout(check, 100);
+      };
+      setTimeout(check, 200);
+    });
   }
   /** Have all flicked pieces left the board? */
   boardEmpty() {
@@ -984,7 +1050,7 @@ export class Stage {
     for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown'] as const) window.addEventListener(ev, () => { this.lastInput = performance.now(); }, { passive: true });
     c.addEventListener('pointerdown', e => {
       if (this.pointerHook?.('down', this.hookRay(e), e)) { c.setPointerCapture(e.pointerId); return; }
-      if (this.flickMode && e.button === 0) { const o = this.grab(e.clientX, e.clientY); if (o) { this.aim = { obj: o }; c.setPointerCapture(e.pointerId); return; } }
+      if (this.flickMode && e.button === 0) { const o = this.grab(e.clientX, e.clientY); if (o && (!this.flickSide || (o.userData.side === this.flickSide && Math.abs(o.position.x) < 4.05 && Math.abs(o.position.z) < 4.05 && o.position.y > this.surface - .3))) { this.aim = { obj: o }; c.setPointerCapture(e.pointerId); return; } }
       this.drag = { x: e.clientX, y: e.clientY, moved: false, button: e.button }; c.setPointerCapture(e.pointerId);
     });
     c.addEventListener('pointermove', e => {
@@ -1199,13 +1265,14 @@ export class Stage {
   }
   // ── the clockwork lift (청음실) ─────────────────────────────────────────
   lift!: Lift;
+  private rulers: T.Object3D[] = [];
   private riding: T.Object3D[] = [];
   /** Put the board and its pieces on the platform (or take them off again, back into the room). */
   ride(on: boolean) {
     if (on) {
-      this.riding = [this.board, ...this.pieces.values(), this.chalk.mesh];
-      for (const o of this.riding) this.lift.carrier.attach(o);
-    } else { for (const o of this.riding) this.scene.attach(o); this.riding = []; }
+      this.riding = [this.board, ...this.pieces.values(), this.chalk.mesh, this.coords, ...this.rulers];
+      for (const o of this.riding) { o.userData.home = o.parent; this.lift.carrier.attach(o); }
+    } else { for (const o of this.riding) (o.userData.home as T.Object3D ?? this.scene).attach(o); this.riding = []; }
   }
   /** Show or hide what rides on the platform (it is swapped down in the dark of the shaft). */
   riders(visible: boolean) { for (const o of this.riding) o.visible = visible; }
@@ -1237,6 +1304,7 @@ export class Stage {
     requestAnimationFrame(t => this.loop(t));
     if (this.paused) { this.last = now; return; }
     const dt = Math.min(60, now - this.last); this.last = now;
+    const facing = Math.cos(this.homeYaw) < 0 ? 'b' : 'w'; if (facing !== this.coordSide) this.coordDraw(facing);
     this.anims = this.anims.filter(a => a.update(now));
     const physics = this.debris.step(dt), rocking = this.wobble(dt), quaking = this.updateQuake(now), dropping = this.updateDrops(now), crumbling = this.updateDust(now);
     this.worldClock += dt / 1000 * this.worldSpeed;

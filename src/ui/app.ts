@@ -10,6 +10,7 @@ import { Sound } from './audio';
 import { store, loadSettings, saveSettings, loadBook, saveBook, loadCodex, saveCodex, today, type Progress, type CodexState } from './store';
 import { gsap, toast, reveal, openPanel, stamp, discovery, scramble, riders } from './fx';
 import { Loader } from './loader';
+import { Cradle } from './cradle';
 import { WORLDS, TIER_WORLD, type WorldId } from '../render/worlds';
 import { DEFAULT_LOOK, NAMES, PART_NAMES, FACTORY, type Look, type Part, type MatSpec } from '../render/looks';
 import { colorPicker } from './picker';
@@ -20,7 +21,7 @@ import { sleeveHtml, backHtml, discHtml, labelArt } from './records';
 import { quote, typewrite, iconSvg } from './words';
 import { Ink } from './ink';
 let ink: Ink | null = null;
-import { accountsConfigured, onAccount, account, signInGoogle, signInGuest, signOut as accountSignOut, rename as accountRename, leaderboard, refreshProfile, type Profile } from '../online/account';
+import { accountsConfigured, onAccount, account, signInGoogle, signOut as accountSignOut, rename as accountRename, leaderboard, refreshProfile, type Profile } from '../online/account';
 import { configured as netConfigured, connect as netConnect, disconnect as netDisconnect, onNet, netState, onQueue, queueState, queue, unqueue, serverNow, onMatched, resumable, resume, type MatchEvents, type NetState, type QueueState, type Match, type MatchSync, type Moved, type MatchEnd, type ClockSnap } from '../online/net';
 import { intro } from './intro';
 import { ENTRIES, GROUPS, RARITY, byId, detect, newTally, type GameTally } from '../content/codex';
@@ -125,9 +126,10 @@ const stage = new Stage($('stage'), sound);
 stage.quality = settings.quality;
 type Screen = 'boot' | 'title' | 'play' | 'lesson' | 'puzzle' | 'over' | 'shelf';
 let screen: Screen = 'boot';
-type Variant = 'clash' | 'light' | 'classic';
+type Variant = 'clash' | 'light' | 'classic' | 'flick';
 let variant: Variant = (store.get('variant') as Variant) || 'clash';
 let mode: Mode = variant === 'classic' ? 'classic' : 'clash';
+const VARIANT_NAME: Record<Variant, string> = { clash: '衝 충돌', light: '光 지연 시야', classic: '클래식', flick: '彈 알까기' };
 let truth: Pos = fromFen(START);
 let hist: Pos[] = [];
 let outs: (Outcome | null)[] = [];
@@ -251,6 +253,7 @@ const DEMO = '8/8/8/8/Q2qqqq1/8/8/8 w - - 0 1';
 let flickTimer = 0;
 stage.onLamp = on => { if (on) unlockTrack(8); };
 stage.onFlick = () => {
+  if (screen === 'play' && variant === 'flick') { void flickResolve('w'); return; }
   register('flick', '타이틀');
   clearTimeout(flickTimer);
   flickTimer = window.setTimeout(function check() {
@@ -266,7 +269,7 @@ async function title(instant: boolean) {
   stage.writeBlackboard([]); board = []; stage.setLamp(2700); sound.setPitch(0);
   if (stage.world !== 'lab') void goWorld('lab', false);
   const demo = fromFen(DEMO);
-  stage.sync(demo); stage.flickMode = true; stage.camLocked = true; stage.resetCamera(); stage.aimZ = -.6; stage.aimX = innerWidth > innerHeight * 1.1 ? 2.4 : 0;
+  stage.sync(demo); stage.flickMode = true; stage.flickSide = null; stage.camLocked = true; stage.resetCamera(); stage.aimZ = -.6; stage.aimX = innerWidth > innerHeight * 1.1 ? 2.4 : 0;
   clearScreen();
   const skip = () => { if (token === titleToken) { titleToken++; showTitleMenu(true); stage.lampFlicker(true); } };
   $('screen').onclick = skip;
@@ -291,7 +294,7 @@ function showTitleMenu(instant: boolean) {
   $('screen').innerHTML = '<div class="title2">'
     + '<div class="mark' + (spins() >= 10 ? ' grad' : '') + '" id="t-mark">衝</div>'
     + '<div class="motto">잡지 마라. 부딪쳐라.</div><div class="idx" id="t-idx">'
-    + row('t-start', '01', '대국', ({ clash: '衝', light: '光', classic: '클래식' }[variant]) + ' / ' + LEVEL_NAME[level], 'main')
+    + row('t-start', '01', '대국', ({ clash: '衝', light: '光', classic: '클래식', flick: '彈 알까기' }[variant]) + ' / ' + LEVEL_NAME[level], 'main')
     + row('t-book', '02', '당구 문제', solvedCount() + ' / ' + PUZZLES.length + ' 풀이')
     + row('t-codex', '03', '현상 도감', found + ' / ' + ENTRIES.length + ' 발견')
     + row('t-tut', '04', '실험 노트', tutorialDone() ? '다시 보기' : '처음이라면')
@@ -300,7 +303,7 @@ function showTitleMenu(instant: boolean) {
     + row('t-online', '07', '온라인', netConfigured() ? '랭킹전 / 순위표' : '서버 미설정')
     + row('t-set', '08', '설정', '')
     + '</div></div>'
-    + '<div class="foot l"><span class="lbl">Red Nebula / v1.2</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
+    + '<div class="foot l"><span class="lbl">Red Nebula / v1.3</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
   $('t-start').onclick = () => { sound.unlock(); if (tutorialDone()) matchSetup(); else { toast('처음이시군요. 실험 노트부터 시작합니다'); controls(); } };
   $('t-book').onclick = () => { sound.unlock(); openBook(); };
   $('t-codex').onclick = () => { sound.unlock(); openCodex(); };
@@ -423,7 +426,7 @@ function matchSetup() {
   $('g-go').onclick = newGame; $('g-back').onclick = () => showTitleMenu(true);
   $('g-go').focus();
 }
-function segVariant() { return '<div class="seg">' + (['clash', 'light', 'classic'] as Variant[]).map(x => '<button data-m="' + x + '" class="' + (x === variant ? 'on' : '') + '">' + ({ clash: '衝 충돌', light: '光 지연 시야', classic: '클래식' }[x]) + '</button>').join('') + '</div>'; }
+function segVariant() { return '<div class="seg">' + (['clash', 'light', 'classic', 'flick'] as Variant[]).map(x => '<button data-m="' + x + '" class="' + (x === variant ? 'on' : '') + '">' + VARIANT_NAME[x] + '</button>').join('') + '</div>'; }
 function segLevel() { return '<div class="seg">' + ([1, 2, 3] as Level[]).map(l => '<button data-l="' + l + '" class="' + (l === level ? 'on' : '') + '">' + LEVEL_NAME[l] + '</button>').join('') + '</div>'; }
 function wireSegs(after: () => void) {
   document.querySelectorAll<HTMLButtonElement>('[data-m]').forEach(b => b.onclick = () => { variant = b.dataset.m as Variant; variantBeforeLesson = undefined; mode = variant === 'classic' ? 'classic' : 'clash'; store.set('variant', variant); sound.tick(); after(); });
@@ -448,6 +451,8 @@ function newGame() {
   stage.resetCamera(); stage.aimZ = -.7; stage.aimX = 0; stage.lampFlicker(true); stage.setLamp(2700); sound.setPitch(0); sound.ambience(true);
   pyramid = false; $('btn-pyr').hidden = variant !== 'light'; $('btn-pyr').classList.remove('on'); stage.setPyramid(false, 0, new Map());
   if (variant === 'light') refreshLight();
+  stage.flickMode = false; stage.flickSide = null;
+  if (variant === 'flick') { void flickGame(); return; }
   const arrived = goWorld(randomWorld());
   // the pieces rain onto the empty board in a random order; play starts when the last one lands
   busy = true; const token = ++dropToken;
@@ -562,6 +567,7 @@ function preview(m: Move) {
   } else sketch(stage.chalk, pos, m, mode, { newton: screen === 'lesson' && EXPERIMENTS[exp].newton });
 }
 async function onSquare(sq: number, button: number) {
+  if (variant === 'flick' && screen === 'play') return; // pieces are flicked, not moved
   sound.unlock();
   if (pyramid) { togglePyramid(false); return; }
   if (screen === 'lesson' && expPhase === 'controls') { if (button === 2) checkCtl('cancel'); else if (pos.board[sq]?.side === 'w') checkCtl('select'); }
@@ -602,7 +608,7 @@ function promotion(ms: Move[]): Promise<Move | null> {
   return new Promise(res => {
     cancelPromotion = () => { cancelPromotion = null; clearScreen(); res(null); };
     $('screen').className = 'dim';
-    $('screen').innerHTML = '<div class="panel dlg"><div class="ph"><span class="lbl">승진</span></div><div class="pb"><h2>무엇이 될까</h2><div class="promo">' + (['q', 'r', 'b', 'n'] as Kind[]).map(k => '<button data-k="' + k + '">' + GLYPH[me][k] + '</button>').join('') + '</div></div></div>';
+    $('screen').innerHTML = '<div class="panel dlg"><div class="ph"><span class="lbl">프로모션</span></div><div class="pb"><h2>무엇이 될까</h2><div class="promo">' + (['q', 'r', 'b', 'n'] as Kind[]).map(k => '<button data-k="' + k + '">' + GLYPH[me][k] + '</button>').join('') + '</div></div></div>';
     document.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b => b.onclick = e => { e.stopPropagation(); cancelPromotion = null; clearScreen(); res(ms.find(m => m.promo === b.dataset.k) ?? ms[0]); });
   });
 }
@@ -625,8 +631,8 @@ function record(before: Pos, out: Outcome) {
       specimen(p.side, p.kind, (tr?.exit ? Math.abs(tr.exit.v).toFixed(2) + 'c/4 / ' : '') + moveNo);
     }
   } else if (out.removed.length) {
-    board.push(tag + (out.stomp ? '   낙하 공격 / 열' : '   잡음'));
-    for (const p of out.removed) specimen(p.side, p.kind, (out.stomp ? '낙하 / ' : '') + moveNo);
+    board.push(tag + (out.stomp ? '   짓밟기 / 열' : '   잡음'));
+    for (const p of out.removed) specimen(p.side, p.kind, (out.stomp ? '짓밟기 / ' : '') + moveNo);
   }
   stage.writeBlackboard(board);
 }
@@ -721,6 +727,85 @@ async function lightOver(): Promise<boolean> {
   if (win) register('lightwin', '光'); else if (!draw) register('pastloss', '光');
   resultPanel(win, draw, '光 / ' + (draw ? '200수' : win ? '흑 킹이 떨어졌습니다' : '백 킹이 떨어졌습니다. 보이지 않던 곳에서 온 충돌이었습니다'));
   return true;
+}
+
+// ── 彈 알까기: the title's flicking game as a rule. Each side in turn flicks one of its own pieces (drag back, let
+// go); whatever leaves the board is out. The side whose king leaves the board loses (knocking out your own king loses
+// even if theirs goes too); a side with no piece left on the board loses. Mass is the piece's own (a pawn barely moves
+// a queen). Black is the lab's opponent: it aims at what is nearest an edge and most worth taking.
+let flickTurnNo = 0;
+const FLICK_RULE = '彈 알까기 / 킹이 판 밖으로 나가면 집니다';
+async function flickGame() {
+  screen = 'play'; busy = true; flickTurnNo = 0;
+  const token = ++dropToken;
+  await stage.dropIn(500, goWorld('lab', false));
+  if (token !== dropToken || screen !== 'play') return;
+  stage.flickStart();
+  board = []; stage.writeBlackboard([FLICK_RULE]);
+  flickHuman();
+}
+function flickHuman() {
+  stage.flickMode = true; stage.flickSide = 'w'; busy = false;
+  setStatus('백의 차례. 내 기물 하나를 끌어 당겼다가 놓으세요', false, '彈 / ' + LEVEL_NAME[level]);
+}
+const FLICK_VALUE: Record<Kind, number> = { k: 14, q: 9, r: 5, b: 3.2, n: 3, p: 1 };
+async function flickResolve(shooter: Side) {
+  stage.flickMode = false; stage.flickSide = null; busy = true;
+  setStatus('기물이 멈추기를 기다립니다', false, '彈');
+  await stage.flickSettle();
+  if (screen !== 'play' || variant !== 'flick') return;
+  const ps = stage.flickPieces(), on = ps.filter(p => p.on);
+  flickTurnNo++;
+  const out = ps.filter(p => !p.on && !p.obj.userData.out);
+  out.forEach(p => { p.obj.userData.out = true; specimen(p.side, p.kind, '彈 ' + flickTurnNo); });
+  board.push(flickTurnNo + '. ' + (shooter === 'w' ? '백' : '흑') + (out.length ? '   ⇒ ' + out.map(p => (p.side === 'w' ? '백 ' : '흑 ') + KO[p.kind]).join(' / ') + ' 낙하' : '   ⇒ 그대로'));
+  stage.writeBlackboard([FLICK_RULE, ...board]);
+  const king = (sd: Side) => on.some(p => p.side === sd && p.kind === 'k'), any = (sd: Side) => on.some(p => p.side === sd);
+  const wGone = !king('w') || !any('w'), bGone = !king('b') || !any('b');
+  if (wGone || bGone) {
+    const loser: Side = wGone && bGone ? shooter : wGone ? 'w' : 'b';
+    screen = 'over'; moveNo = Math.ceil(flickTurnNo / 2);
+    setStatus(loser === 'b' ? '백이 이겼습니다' : '흑이 이겼습니다', false, '彈 / 대국 종료');
+    resultPanel(loser === 'b', false, '彈 / ' + (loser === 'b' ? '흑 킹이 판 밖으로 나갔습니다' : '백 킹이 판 밖으로 나갔습니다') + (wGone && bGone ? '. 자기 킹까지 떨어뜨린 쪽이 집니다' : ''));
+    return;
+  }
+  if (shooter === 'w') await flickAI(); else flickHuman();
+}
+/** Black's shot: for each of its pieces and each white piece with a clear line, how much the target is worth, how near
+ *  the edge it would be pushed over and how heavy it is for the shooter; then a hand that shakes by the level. */
+async function flickAI() {
+  setStatus('흑이 겨누는 중입니다', false, '彈 / ' + LEVEL_NAME[level]);
+  await wait(700);
+  const on = stage.flickPieces().filter(p => p.on), mine = on.filter(p => p.side === 'b'), theirs = on.filter(p => p.side === 'w');
+  type Shot = { a: typeof on[number]; ux: number; uz: number; power: number; score: number };
+  let best: Shot | null = null;
+  for (const a of mine) for (const t of theirs) {
+    const dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz); if (d < .4) continue;
+    const blocked = on.some(o => {
+      if (o === a || o === t) return false;
+      const u = ((o.x - a.x) * dx + (o.z - a.z) * dz) / (d * d); if (u <= 0 || u >= 1) return false;
+      return Math.hypot(a.x + u * dx - o.x, a.z + u * dz - o.z) < .55;
+    });
+    if (blocked) continue;
+    const ux = dx / d, uz = dz / d;
+    const run = Math.min(ux > 1e-6 ? (4 - t.x) / ux : ux < -1e-6 ? (-4 - t.x) / ux : 99, uz > 1e-6 ? (4 - t.z) / uz : uz < -1e-6 ? (-4 - t.z) / uz : 99);
+    const heavy = MASS[t.kind] / MASS[a.kind];
+    const score = FLICK_VALUE[t.kind] / (1 + run * .9) / (1 + d * .12) / (.6 + heavy * .4) - (a.kind === 'k' ? 6 : 0); // the king does not go hunting
+    const power = Math.max(1.2, Math.min(4, 1.3 + d * .42 + run * .3 + heavy * .5));
+    if (!best || score > best.score) best = { a, ux, uz, power, score };
+  }
+  if (!best) {
+    const a = mine.find(p => p.kind !== 'k') ?? mine[0]; if (!a) { await flickResolve('b'); return; }
+    const d = Math.hypot(a.x, a.z) || 1; best = { a, ux: -a.x / d, uz: -a.z / d, power: 1.4, score: 0 };
+  }
+  const spread = level === 1 ? .28 : level === 2 ? .11 : .04;
+  const ang = Math.atan2(best.uz, best.ux) + (random() - .5) * 2 * spread, pw = best.power * (1 + (random() - .5) * spread);
+  const v = { x: Math.cos(ang) * pw, z: Math.sin(ang) * pw };
+  const ax = best.a.obj.position.x, az = best.a.obj.position.z;
+  stage.chalk.arrow([ax, az], [ax + v.x, az + v.z], { color: '#ffc98a', dur: 420, alpha: .9 });
+  await wait(900); stage.chalk.erase(300);
+  stage.flickShoot(best.a.obj, v);
+  await flickResolve('b');
 }
 
 async function aiTurn() {
@@ -868,12 +953,12 @@ function tierOpen(t: number) { return t === 1 || tierSolved(t - 1) >= 7 || store
 const josa = (w: string, withF: string, without: string) => { const c = w.charCodeAt(w.length - 1); return w + ((c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28) ? withF : without); };
 function goalText(p: Puzzle): string {
   const n = ['', '한 수로', '두 수로', '세 수로'][p.depth];
-  if (p.goal.type === 'mate') return (p.depth === 1 ? '한 수' : '두 수') + ' 안에 흑 킹을 떨어뜨리세요';
+  if (p.goal.type === 'mate') return (p.depth === 1 ? '1수' : '2수') + ' 메이트. 흑 킹을 잡거나 체크메이트하세요';
   const keep = p.goal.keep ? ' 백 기물은 하나도 잃으면 안 됩니다.' : '';
-  if (p.goal.type === 'drop') return n + ' 흑 기물 ' + p.goal.n + '개를 떨어뜨리세요.' + keep;
+  if (p.goal.type === 'drop') return n + ' 흑 기물 ' + p.goal.n + '개를 잡으세요.' + keep;
   const st = fromFen(p.fen), names = p.goal.squares.map(s => '흑 ' + KO[st.board[s]!.kind]);
   const list = names.length > 1 ? josa(names[0], '과', '와') + ' ' + names.slice(1).join(' ') : names[0];
-  return n + ' 표시한 ' + josa(list, '을', '를') + ' 떨어뜨리세요.' + keep;
+  return n + ' 표시한 ' + josa(list, '을', '를') + ' 잡으세요.' + keep;
 }
 function stepText() {
   if (!puz) return '';
@@ -1247,8 +1332,14 @@ function openOnline() {
   // my card: name, a big rating, the rank's name, the last five results
   const meView = (p: Profile | null) => {
     const el = document.getElementById('lb-me'); if (!el) return;
-    if (!accountsConfigured()) { el.innerHTML = '<span class="lbl">계정</span><p class="lb-small">이 빌드에는 Firebase 설정이 없습니다.</p>'; return; }
-    if (!p) { el.innerHTML = '<span class="lbl">객석</span><b class="lb-name">아직 이름이 없습니다</b><p class="lb-small">랭킹전 기록은 계정에 남습니다. 아래에서 로그인해 주세요.</p>'; return; }
+    if (!p) {
+      const st = netState(), you = st.s === 'online' && st.you.uid ? st.you : null;
+      el.innerHTML = '<span class="lbl">손님 / 이 기기에만 남습니다</span><b class="lb-name">' + esc(you?.name ?? '손님') + '</b>'
+        + (you ? '<div class="lb-rating"><b>' + you.rating + '</b>' + (you.provisional ? '<i data-tip="열 판 남짓 두면 레이팅이 자리를 잡습니다">잠정</i>' : '') + '</div><div class="lb-rank">' + rankName(you.rating) + '<span>' + you.games + '판</span>' + dots() + '</div>' : '')
+        + (accountsConfigured() ? '<p class="lb-small">로그인 없이 바로 둘 수 있습니다. 기록을 계정에 남기려면 Google로 로그인하세요.</p><div class="acts2"><button class="btn sm" id="a-google2">Google로 로그인</button></div>' : '<p class="lb-small">로그인 없이 바로 둘 수 있습니다.</p>');
+      document.getElementById('a-google2')?.addEventListener('click', () => { sound.tick(); signInGoogle().then(rejoin, e => toast('로그인하지 못했습니다. ' + ((e as { code?: string }).code ?? String(e)))); });
+      return;
+    }
     el.innerHTML = '<span class="lbl">' + (p.guest ? '손님 계정 / 이 기기에만 남습니다' : 'Google 계정') + '</span>'
       + '<b class="lb-name">' + esc(p.name) + '</b>'
       + '<div class="lb-rating"><b>' + p.rating + '</b>' + (p.provisional ? '<i data-tip="열 판 남짓 두면 레이팅이 자리를 잡습니다">잠정</i>' : '') + '</div>'
@@ -1273,16 +1364,12 @@ function openOnline() {
     if (el.dataset.key === key) return;
     el.dataset.key = key;
     el.classList.toggle('bar', q.state === 'searching');
-    if (accountsConfigured() && !p) {
-      el.innerHTML = '<button class="btn main big" id="a-google">Google로 로그인</button><button class="btn" id="a-guest">손님으로 시작</button>';
-      const fail = (e: unknown) => toast('로그인하지 못했습니다. ' + ((e as { code?: string }).code ?? String(e)));
-      $('a-google').onclick = () => { sound.tick(); signInGoogle().then(rejoin, fail); };
-      $('a-guest').onclick = () => { sound.tick(); signInGuest().then(rejoin, fail); };
-    } else if (q.state === 'searching') {
-      el.innerHTML = '<i class="dot wait"></i><b>상대를 찾는 중 <span id="rk-wait">' + fmtWait(serverNow() - q.since) + '</span></b><small>' + (q.range ? '레이팅 ±' + q.range + ' 안에서' : '레이팅 제한 없이') + '</small><button class="btn sm" id="rk-cancel">취소</button>';
+    if (q.state === 'searching') {
+      el.innerHTML = '<i class="dot wait"></i><b>상대를 찾는 중 <span id="rk-wait">' + fmtWait(serverNow() - q.since) + '</span></b><small>' + (q.range ? '레이팅 ±' + q.range + ' 안에서' : '레이팅 제한 없이') + (q.searching ? ' / 함께 찾는 사람 ' + q.searching + '명' : '') + '</small><button class="btn sm" id="rk-cancel">취소</button>';
       $('rk-cancel').onclick = () => { sound.tick(); unqueue(); };
-      laySet(true);
+      laySet(true); cradleOn(true);
     } else {
+      cradleOn(false);
       el.innerHTML = (q.state === 'error' ? '<small class="err">' + (QUEUE_WHY[q.reason] ?? q.reason) + '</small>' : '')
         + (st.s === 'online' && p && !st.you.uid ? '<small class="err">서버가 로그인을 확인하지 못했습니다' + (st.authError ? ' (' + esc(st.authError.slice(0, 80)) + ')' : '') + '. 잠시 뒤 다시 연결합니다</small>' : '')
         + '<button class="btn main big" id="rk-go"' + (ready ? '' : ' disabled') + '>무대에 오르기</button><small>衝 규칙 / ' + rankedTc + ' 피셔 시계 / 첫 수는 25초 안에</small>';
@@ -1320,7 +1407,7 @@ function openOnline() {
     if (st.s === 'off') el.innerHTML = dot('off') + '<span>서버가 설정되지 않은 빌드입니다</span>';
     else if (st.s === 'waking') el.innerHTML = dot('wait') + '<span>서버를 깨우는 중입니다 ' + Math.round((performance.now() - st.since) / 1000) + '초. 처음에는 1분쯤 걸릴 수 있습니다</span>';
     else if (st.s === 'joining') el.innerHTML = dot('wait') + '<span>들어가는 중입니다</span>';
-    else if (st.s === 'online') el.innerHTML = '<span data-tip="서버에 연결되어 있습니다">' + dot('on') + '</span>';
+    else if (st.s === 'online') { el.innerHTML = '<span data-tip="서버에 연결되어 있습니다">' + dot('on') + '</span>'; if (!account()) meView(null); }
     else { el.innerHTML = dot('err') + '<span>연결하지 못했습니다</span><button class="btn sm" id="n-retry">다시 연결</button>'; $('n-retry').onclick = () => { sound.tick(); void rejoin(); }; }
     goView();
   };
@@ -1362,18 +1449,28 @@ function openOnline() {
     if (netState().s === 'waking') netView(netState());
     heal(netState());
     const q = queueState(), w = document.getElementById('rk-wait'); if (q.state === 'searching' && w) w.textContent = fmtWait(serverNow() - q.since);
+    if (q.state === 'searching') cradle?.update(q.range, q.searching ?? 0, q.since, q.botAt, serverNow());
   }, 500);
   void netConnect();
-  const close = () => { acctOff(); qOff(); netHeal(); netOff?.(); netOff = null; clearInterval(laying); clearInterval(tick); lobbyToken++; };
+  const close = () => { acctOff(); qOff(); netHeal(); netOff?.(); netOff = null; clearInterval(laying); clearInterval(tick); lobbyToken++; if (!matchingNow) cradleOn(false); };
   onlineClose = close;
   $('n-back').onclick = () => { close(); unqueue(); void netDisconnect(); gsap.killTweensOf(stage); stage.resetCamera(); title(true); };
 }
 let onlineClose: (() => void) | null = null;
+/** the waiting cradle (kept across the lobby closing so the match can play its last swing) */
+let cradle: Cradle | null = null, matchingNow = false;
+function cradleOn(on: boolean) {
+  if (!on) { cradle?.destroy(); cradle = null; return; }
+  if (cradle) return;
+  cradle = new Cradle(v => sound.clack(v, .25));
+  document.body.append(cradle.el);
+  gsap.fromTo(cradle.el, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .8, ease: 'power3.out' });
+}
 
 /** Face to face: the light gathers on the stage and the two names meet from either side (about 1.5 s). */
-function faceOff(mine: { name: string; rating: number; provisional?: boolean }, theirs: { name: string; rating: number; provisional?: boolean }) {
+function faceOff(mine: { name: string; rating: number; provisional?: boolean; bot?: boolean }, theirs: { name: string; rating: number; provisional?: boolean; bot?: boolean }) {
   const el = document.createElement('div'); el.id = 'faceoff';
-  const plate = (p: typeof mine, side: string) => '<div class="fo ' + side + '"><span>' + rankName(p.rating) + '</span><b>' + esc(p.name) + '</b><em>' + p.rating + (p.provisional ? '?' : '') + '</em></div>';
+  const plate = (p: typeof mine, side: string) => '<div class="fo ' + side + (p.bot ? ' bot' : '') + '"><span>' + (p.bot ? '태엽 자동인형 / 사람이 아닙니다' : rankName(p.rating)) + '</span><b>' + esc(p.name) + '</b><em>' + p.rating + (p.provisional ? '?' : '') + '</em></div>';
   el.innerHTML = plate(mine, 'l') + '<i class="vs">衝</i>' + plate(theirs, 'r');
   document.body.append(el);
   gsap.timeline({ onComplete: () => el.remove() })
@@ -1396,13 +1493,15 @@ const REASON_KO: Record<string, string> = {
   resign: '기권', time: '시간 초과', agreement: '합의 무승부', abandon: '상대가 돌아오지 않음', left: '대국을 떠남', material: '기물 부족',
   abort: '중단', firstmove: '첫 수를 두지 않아 중단', noshow: '상대가 들어오지 않아 중단',
 };
-type Seat = { color: Side; tc: string; opponent: { name: string; rating: number; provisional: boolean }; open(ev: MatchEvents): Promise<Match | null> };
+type Seat = { color: Side; tc: string; opponent: { name: string; rating: number; provisional: boolean; bot?: boolean }; open(ev: MatchEvents): Promise<Match | null> };
 onMatched(m => void startOnline(m));
 async function startOnline(m: Seat) {
   unlockTrack(9);
-  onlineClose?.(); onlineClose = null; gsap.killTweensOf(stage);
+  matchingNow = true; onlineClose?.(); onlineClose = null; gsap.killTweensOf(stage); matchingNow = false;
   sound.stamp();
-  const mine = account(); faceOff({ name: mine?.name ?? '나', rating: mine?.rating ?? 1500, provisional: mine?.provisional }, m.opponent);
+  if (cradle) { const c = cradle; await c.matched(!!m.opponent.bot); c.destroy(); if (cradle === c) cradle = null; }
+  const st = netState(), mine = account() ?? (st.s === 'online' ? st.you : null);
+  faceOff({ name: mine?.name ?? '나', rating: mine?.rating ?? 1500, provisional: mine?.provisional }, m.opponent);
   plies = 0; drawOffer = null; awayUntil = 0; clock = null; netChain = Promise.resolve();
   variant = 'clash'; mode = 'clash'; screen = 'play'; puz = null;
   resetBoard(START); me = m.color;
@@ -1417,7 +1516,7 @@ async function startOnline(m: Seat) {
   try {
     match = await m.open({
       sync: s => { netChain = netChain.then(() => applySync(s)); },
-      start: s => { void dropping.then(() => { setStatus(me === 'w' ? Math.round(s.firstMoveMs / 1000) + '초 안에 첫 수를 두세요' : '상대의 첫 수를 기다립니다', false, '衝 랭킹'); if (me === 'w' && pos.turn === 'w' && plies === 0) busy = false; renderOnlineBar(); }); },
+      start: s => { void dropping.then(() => { if (plies === 0) setStatus(me === 'w' ? Math.round(s.firstMoveMs / 1000) + '초 안에 첫 수를 두세요' : '상대의 첫 수를 기다립니다', false, '衝 랭킹'); if (me === 'w' && pos.turn === 'w' && plies === 0) busy = false; renderOnlineBar(); }); },
       moved: mv => { netChain = netChain.then(() => onMoved(mv)); },
       reject: r => { toast('서버가 수를 받아들이지 않았습니다 (' + r.reason + '). 판을 다시 맞춥니다'); netChain = netChain.then(() => applySync(r.sync, true)); },
       draw: d => { drawOffer = d.offer; if (d.offer && d.offer !== me) { sound.check(); toast('상대가 무승부를 제안했습니다', 3000); } if (d.declined && d.declined !== me) toast('상대가 무승부를 거절했습니다'); renderOnlineBar(); },
@@ -1588,10 +1687,10 @@ async function liftSwap(swap: () => Promise<void>) {
   gsap.to(glow, { u: 1, duration: .8, onUpdate: () => L.glow(glow.u) });
   await wait(450);
   sound.motor(true);
-  await stage.liftTo(-L.travel, stage.reduced ? 10 : 3600);
+  await stage.liftTo(-L.travel, stage.reduced ? 10 : 5600);
   await swap();
   await wait(stage.reduced ? 0 : 500);
-  await stage.liftTo(0, stage.reduced ? 10 : 3600);
+  await stage.liftTo(0, stage.reduced ? 10 : 5600);
   sound.motor(false); sound.brake(); await wait(260); sound.bolts();
   gsap.to(glow, { u: 0, duration: 1.4, delay: .3, onUpdate: () => L.glow(glow.u) });
 }
@@ -1986,7 +2085,7 @@ if (import.meta.env.DEV) Object.assign(window, { shou: {
   stage, music, playEnding, goWorld, resetBoard, get deck() { return deck; }, openShelf, openOnline, faceOff, get pos() { return pos; }, newGame, experiment, controls, title, commit, onSquare, openBook, openCodex, openPuzzle, PUZZLES, register,
   click: (s: string) => onSquare(parse(s), 0), hover: (s: string) => onHover(parse(s)),
   pick: (o: number) => (document.querySelector('[data-o="' + o + '"]') as HTMLButtonElement)?.click(),
-  setMode: (m: Mode) => { mode = m; }, legal: () => legal(pos, mode), unlockAll: () => store.set('v1:allopen', '1'),
+  setMode: (m: Mode) => { mode = m; }, setVariant: (v: Variant) => { variant = v; }, legal: () => legal(pos, mode), unlockAll: () => store.set('v1:allopen', '1'),
   get book() { return book; }, get codex() { return codex; },
   load: (fen: string) => { newGame(); resetBoard(fen); },
 } });

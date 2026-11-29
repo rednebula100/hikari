@@ -4,8 +4,9 @@ import { Room, matchMaker, type Client } from '@colyseus/core'
 import { randomBytes } from 'node:crypto'
 import { TIME_CONTROLS } from './clock.ts'
 import { DEV_RANKED, playerFrom, type Player } from './firebase.ts'
+import { BOT_AFTER_MS, makeBot } from './bot.ts'
 
-export const VERSION = '1.2.0'
+export const VERSION = '1.3.0'
 
 /** Allowed rating gap after waiting `ms` (both players must be inside each other's window). */
 export const window_ = (ms: number) => (ms >= 45_000 ? Infinity : 150 + 75 * Math.floor(ms / 5_000))
@@ -34,8 +35,8 @@ export class LobbyRoom extends Room {
   private players = new Map<string, Player>()
   private queue = new Map<string, Ticket>() // by sessionId
 
-  async onAuth(_client: Client, options: { token?: string; dev?: string }) {
-    return playerFrom(options?.token, options?.dev)
+  async onAuth(_client: Client, options: { token?: string; dev?: string; guest?: string }) {
+    return playerFrom(options?.token, options?.dev, options?.guest)
   }
 
   onCreate() {
@@ -57,7 +58,7 @@ export class LobbyRoom extends Room {
     this.announce()
   }
 
-  private publicOf(p: Player) { return { uid: p.uid, name: p.name, guest: p.guest, rating: Math.round(p.rating), provisional: p.rd > 110, games: p.games } }
+  private publicOf(p: Player) { return { uid: p.uid, name: p.name, guest: p.guest, bot: !!p.bot, rating: Math.round(p.rating), provisional: !p.bot && p.rd > 110, games: p.games } }
 
   private enqueue(client: Client, tc: string) {
     const p = this.players.get(client.sessionId)
@@ -65,7 +66,7 @@ export class LobbyRoom extends Room {
     if (!TIME_CONTROLS.some(t => t.id === tc)) return client.send('queue', { state: 'error', reason: 'tc' })
     for (const [sid, t] of this.queue) if (t.player.uid === p.uid && sid !== client.sessionId) return client.send('queue', { state: 'error', reason: 'twice' })
     this.queue.set(client.sessionId, { client, player: p, tc, since: Date.now() })
-    client.send('queue', { state: 'searching', tc, since: Date.now() })
+    client.send('queue', { state: 'searching', tc, since: Date.now(), botAt: Date.now() + BOT_AFTER_MS })
     this.announce()
   }
 
@@ -73,26 +74,40 @@ export class LobbyRoom extends Room {
     if (this.queue.size < 1) return
     const now = Date.now()
     // tell each waiting player how wide the search is now
-    for (const t of this.queue.values()) t.client.send('queue', { state: 'searching', tc: t.tc, since: t.since, range: window_(now - t.since) === Infinity ? null : window_(now - t.since) })
+    // the automaton waits longer when someone else is searching too (a person may still turn up for them)
+    const others = this.queue.size - 1
+    for (const t of this.queue.values()) t.client.send('queue', { state: 'searching', tc: t.tc, since: t.since, range: window_(now - t.since) === Infinity ? null : window_(now - t.since), botAt: t.since + BOT_AFTER_MS * (others > 0 ? 2 : 1), searching: others })
     for (const [a, b] of pairUp([...this.queue.values()], now)) {
       this.queue.delete(a.client.sessionId); this.queue.delete(b.client.sessionId)
-      const [white, black] = Math.random() < .5 ? [a, b] : [b, a]
-      const seats = { w: randomBytes(12).toString('hex'), b: randomBytes(12).toString('hex') }
-      try {
-        const room = await matchMaker.createRoom('match', { tc: a.tc, white: white.player, black: black.player, seats })
-        const [rw, rb] = await Promise.all([
-          matchMaker.reserveSeatFor(room, { seat: seats.w }, white.player),
-          matchMaker.reserveSeatFor(room, { seat: seats.b }, black.player),
-        ])
-        const card = (p: Player) => this.publicOf(p)
-        white.client.send('matched', { reservation: rw, seat: seats.w, color: 'w', tc: a.tc, opponent: card(black.player) })
-        black.client.send('matched', { reservation: rb, seat: seats.b, color: 'b', tc: a.tc, opponent: card(white.player) })
-      } catch (e) {
-        console.error('match creation failed', e)
-        for (const t of [a, b]) t.client.send('queue', { state: 'error', reason: 'server' })
-      }
+      await this.openMatch(a, b)
+    }
+    // nobody came: the automaton takes the other chair
+    for (const t of [...this.queue.values()]) {
+      if (now - t.since < BOT_AFTER_MS * (others > 0 ? 2 : 1)) continue
+      this.queue.delete(t.client.sessionId)
+      await this.openMatch(t, null)
     }
     this.announce()
+  }
+
+  /** Opens a match for two tickets, or for one and the automaton. */
+  private async openMatch(a: Ticket, b: Ticket | null) {
+    const bot = b ? null : makeBot(a.player.rating)
+    const aWhite = Math.random() < .5
+    const white = aWhite ? a.player : (b?.player ?? bot!), black = aWhite ? (b?.player ?? bot!) : a.player
+    const seats = { w: randomBytes(12).toString('hex'), b: randomBytes(12).toString('hex') }
+    try {
+      const room = await matchMaker.createRoom('match', { tc: a.tc, white, black, seats, bot: bot ? (aWhite ? 'b' : 'w') : undefined })
+      const card = (p: Player) => this.publicOf(p)
+      const send = async (t: Ticket, color: 'w' | 'b') => {
+        const r = await matchMaker.reserveSeatFor(room, { seat: seats[color] }, t.player)
+        t.client.send('matched', { reservation: r, seat: seats[color], color, tc: a.tc, opponent: card(color === 'w' ? black : white) })
+      }
+      await Promise.all([send(a, aWhite ? 'w' : 'b'), ...(b ? [send(b, aWhite ? 'b' : 'w')] : [])])
+    } catch (e) {
+      console.error('match creation failed', e)
+      for (const t of b ? [a, b] : [a]) t.client.send('queue', { state: 'error', reason: 'server' })
+    }
   }
 
   private announce() {

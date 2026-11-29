@@ -644,3 +644,13 @@ body.ending #hud,body.ending #toast,body.ending #screen,body.ending #spec-hint{d
 .sh-time i b{display:block;height:100%;background:var(--brass)}
 .sh-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .sh-ctl .btn.on{border-color:var(--brass);color:var(--lit)}
+
+/* waiting for an opponent: the cradle hangs over the stage, above the searching bar */
+.cradle{position:fixed;left:0;right:0;margin:0 auto;bottom:calc(9vh + 78px);width:min(420px,90vw);z-index:6;pointer-events:none;text-align:center;filter:drop-shadow(0 18px 30px rgba(0,0,0,.6))}
+.cradle svg{width:100%;height:auto;overflow:visible}
+.cradle .bob .sw{transition:opacity .6s}
+.cradle text.q{font:600 22px var(--serif);fill:rgba(230,205,150,.7)}
+.cradle .cr-wind{margin:6px 0 0;font:400 13px var(--serif);color:var(--muted);text-shadow:0 1px 8px #000;min-height:1.4em}
+#faceoff .fo.bot span{color:#9fc7d8}
+#faceoff .fo.bot b:after{content:'';display:inline-block;width:.7em;height:.7em;margin-left:.3em;border:2px dashed var(--brass);border-radius:50%;animation:fo-gear 3s linear infinite;vertical-align:.05em}
+@keyframes fo-gear{to{transform:rotate(360deg)}}
