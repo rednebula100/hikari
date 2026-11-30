@@ -69,7 +69,7 @@ async function bevelGeometry(url: string) {
 export class Lift {
   readonly group = new T.Group();
   /** everything under the floor: drawn only while the leaves are open */
-  private hall = new T.Group();
+  readonly hall = new T.Group();
   /** the moving platform; whatever rides on it (the board, the record player) is attached here */
   readonly carrier = new T.Group();
   readonly lights: T.PointLight[] = [];

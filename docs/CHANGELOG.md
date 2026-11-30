@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.5.0. the workshop, a machine for walls, one chalk grammar, a new notebook (2026-11-30)
+- **Fixed: Black stopped moving.** The captured-piece trays in the corners carried `data-l`, and the difficulty buttons
+  were wired with `[data-l]`: a click on a tray set the level to NaN and the AI worker threw. The selector is scoped and
+  the stored level validated. (This was also the "invisible button in the bottom right".)
+- **Fixed: the record players did not respond.** The listening room's overlay caught every pointer event (a stronger
+  rule from another screen). It lets them through now; the camera can orbit there; knobs turn about their own shafts
+  and glow under the hand; V and L are ignored there; the main theme plays during the lift ride.
+- **Walls as a machine:** hidden in the frame; when a body is about to go over that edge, a hatch the size of the wall
+  unlatches, slides in under the frame, and the wall is wound up on a ratchet; it holds, then winds down. Their state is a
+  number in the outer corner of each first-rank square (2, 1, 0). A rule option plays without walls.
+- **One chalk grammar** (spec §8): one meaning per colour, one per shape. Gauges drawn outside the piece's base from
+  12 o'clock as the player sits, spikes for pieces that fall, hover drawn at once with the momentum beside it, chalk
+  writing moved off the pieces, the chalk layer lifted off the marble. Problem targets are a turning reticle.
+- **매우 어려움:** iterative deepening, transposition table, killer moves, quiescence search (depth 5 in 3.2 s).
+- **The notebook, renewed:** 18 experiments in five chapters, a legend drawn by the game itself, chess from the
+  pieces' moves to castling, en passant and promotion, and a scripted game that teaches the walls.
+- **문제 공방 (the workshop):** players compose, test-solve, publish (three each) and solve problems; the server checks
+  every work again and grants C+ when the solution is unique; 입상 and 추천 from the developer; search, filters, sorting.
+- **Credits that roll**, in the window and on the left of the ending (no close-ups there any more), with an easter egg
+  (click a line: it turns; ten turns: it burns) and feats.
+- **The mill engine:** the steam engine regrouped into crank, connecting rod, crosshead, camshaft and governor, run as a
+  real slider-crank, giant, beside the table, without its base board.
+- Worlds: the sea opens on the whole ship far out and sweeps in; the aurora floor is a frozen lake mirroring the sky.
+- Other games (강화대전); coordinates can be hidden; long option rows scroll by dragging; backgrounds no longer restart
+  on re-render; heavy models are compiled behind the loader; the brass ring is back; the gramophone is smaller.
+
 ## 1.4.0. walls, one principle, a book ranked by difficulty, a player in your hands (2026-11-29)
 - **Home walls** (docs/DESIGN-v1.4.md): a 衝 game starts with a wall behind each first rank, one segment per file. A
   body driven into it comes back at the same speed; a blow of momentum 8 cracks a segment, 30 breaks it outright, a

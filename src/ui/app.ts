@@ -1,7 +1,7 @@
 import './style.css';
 import { Stage, X, Z, type Quality } from '../render/stage';
 import { sketch } from '../render/aim';
-import { fromFen, toFen, legal, make, status, inCheck, kingSq, pseudo, other, name, parse, START, START_CLASH, file, rank, sq, cheb, MASS, pliesToCollapse, ringOf, type Pos, type Move, type Mode, type Kind, type Side, type Outcome } from '../engine/rules';
+import { fromFen, toFen, legal, make, status, inCheck, kingSq, pseudo, other, name, parse, START, START_CLASH, file, rank, cheb, MASS, pliesToCollapse, ringOf, type Pos, type Move, type Mode, type Kind, type Side, type Outcome } from '../engine/rules';
 import { choose, rng, LEVEL_NAME, type Level } from '../engine/ai';
 import { EXPERIMENTS } from '../engine/lessons';
 import { sightings, belief, intentions, resolve, apply } from '../engine/fog';
@@ -22,9 +22,16 @@ import { Deck, preloadDeck, type DeckKind, type DeckEvents } from '../render/tur
 import { sleeveHtml, backHtml, discHtml, labelArt } from './records';
 import { quote, typewrite, iconSvg } from './words';
 import { Ink } from './ink';
+import { INK } from '../render/ink';
+import { roll, WINDOW_ROLL, ENDING_ROLL, type Roll } from './credits';
+import { feats, FEATS, type FeatId } from './feats';
+import { Workshop } from './workshop';
+import { markHtml } from './workshop';
+import { worksApi } from '../online/works';
+import type { Work, WorkDraft } from '../content/works';
 let ink: Ink | null = null;
 import { accountsConfigured, onAccount, account, signInGoogle, signOut as accountSignOut, rename as accountRename, leaderboard, refreshProfile, type Profile } from '../online/account';
-import { configured as netConfigured, connect as netConnect, disconnect as netDisconnect, onNet, netState, onQueue, queueState, queue, unqueue, serverNow, onMatched, resumable, resume, type MatchEvents, type NetState, type QueueState, type Match, type MatchSync, type Moved, type MatchEnd, type ClockSnap } from '../online/net';
+import { configured as netConfigured, connect as netConnect, disconnect as netDisconnect, onNet, netState, onQueue, queueState, queue, unqueue, serverNow, onMatched, resumable, resume, type MatchEvents, type NetState, type Match, type MatchSync, type Moved, type MatchEnd, type ClockSnap } from '../online/net';
 import { intro } from './intro';
 import { ENTRIES, GROUPS, RARITY, byId, detect, newTally, type GameTally } from '../content/codex';
 import { targetMoves, targetStep, emptyTally, addTally, achieved, findMove, declRoutes, type Decl, mated, defend, uci, type Puzzle, type Seal, type Tally } from '../content/puzzle';
@@ -102,8 +109,9 @@ function unlockTrack(no: number) {
   heard.add(no); store.set('v1:ost', JSON.stringify([...heard]));
   const t = OST.find(x => x.no === no); if (t) toast('새 음반을 얻었습니다. ' + String(no).padStart(2, '0') + '  ' + t.title, 3600);
 }
-let resultTrack = 0, crisis = false, ending = false;
+let resultTrack = 0, crisis = false, ending = false, riding = false;
 function desiredTrack(): number {
+  if (riding) return 1; // the lift's long ride to and from the listening room goes to the main theme
   if (screen === 'shelf') return -1; // the turntable decides
   if (ending) return 14;
   if (resultTrack) return resultTrack;
@@ -126,7 +134,7 @@ setInterval(() => {
 }, 400);
 const stage = new Stage($('stage'), sound);
 stage.quality = settings.quality;
-type Screen = 'boot' | 'title' | 'play' | 'lesson' | 'puzzle' | 'over' | 'shelf';
+type Screen = 'boot' | 'title' | 'play' | 'lesson' | 'puzzle' | 'over' | 'shelf' | 'workshop';
 let screen: Screen = 'boot';
 type Variant = 'clash' | 'light' | 'classic' | 'flick';
 let variant: Variant = (store.get('variant') as Variant) || 'clash';
@@ -136,7 +144,7 @@ let truth: Pos = fromFen(START);
 let hist: Pos[] = [];
 let outs: (Outcome | null)[] = [];
 let variantBeforeLesson: Variant | undefined;
-let level: Level = (Number(store.get('level')) || 2) as Level;
+let level: Level = ([1, 2, 3, 4].includes(Number(store.get('level'))) ? Number(store.get('level')) : 2) as Level;
 let pos: Pos = fromFen(START);
 let history: string[] = [];
 let busy = false, selected = -1, aimOn = settings.aim, moveNo = 0;
@@ -213,15 +221,17 @@ async function goWorld(id: WorldId, establish = true, note = '') {
     }
     stage.setWorld(id);
   }
-  if (establish && id !== 'lab') stage.establish();
+  const flying = establish && id === 'sea' ? stage.flyIn() : null; // the sea opens on the whole ship, far out, then sweeps in
+  if (establish && id !== 'lab' && !flying) stage.establish();
   if (establish) vista = id;
-  gsap.to(fade, { opacity: 0, duration: 1.2, ease: 'power2.out', overwrite: true });
+  gsap.to(fade, { opacity: 0, duration: flying ? 2 : 1.2, ease: 'power2.out', overwrite: true });
   if (establish && id !== 'lab') {
     const W = WORLDS.find(w => w.id === id)!, card = $('wname');
     (card.querySelector('.t') as HTMLElement).textContent = W.name;
     (card.querySelector('.s') as HTMLElement).textContent = note || W.sub;
     gsap.timeline().fromTo(card, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .8, ease: 'power3.out', delay: .4 }).to(card, { opacity: 0, y: -6, duration: .7, delay: 1.5 });
   }
+  if (flying) await flying;
 }
 let lastRandom: WorldId = 'lab';
 function randomWorld(): WorldId {
@@ -242,7 +252,10 @@ async function boot() {
   if (settings.intro === 'always' || first) { await intro(); store.set('v1:seenIntro', '1'); }
   try { await loading; }
   catch (e) { $('screen').innerHTML = '<div class="loader"><div class="cap2">3D 체스 세트를 불러오지 못했다. 새로고침해 다시 시도하세요<br><small>' + String(e) + '</small></div></div>'; throw e; }
-  stage.setLook(look);
+  stage.setLook(look); stage.showCoords(settings.coords);
+  // everything heavy is made ready behind the loader: both record players and the machine hall (no stall later)
+  loader.set(.97); await Promise.all([warmDeck('a'), warmDeck('b')]); loader.set(.99);
+  await stage.warm(null, stage.lift.hall).catch(() => {});
   await document.fonts?.ready;
   await loader.finish();
   await new Promise<void>(r => gsap.to(loader.el, { opacity: 0, duration: .35, ease: 'power2.in', onComplete: () => r() }));
@@ -310,13 +323,15 @@ function showTitleMenu(instant: boolean) {
     + row('t-shelf', '06', '청음실', heard.size + ' / ' + OST.length + ' 음반')
     + row('t-online', '07', '온라인', netConfigured() ? '랭킹전 / 순위표' : '서버 미설정')
     + row('t-set', '08', '설정', '')
+    + row('t-games', '09', '다른 게임', '강화대전')
     + '</div></div>'
-    + '<div class="foot l"><span class="lbl">Red Nebula / v1.4</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
+    + '<div class="foot l"><span class="lbl">Red Nebula / v1.5</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
   $('t-start').onclick = () => { sound.unlock(); if (tutorialDone()) matchSetup(); else { toast('처음이시군요. 실험 노트부터 시작합니다'); controls(); } };
   $('t-book').onclick = () => { sound.unlock(); openBook(); };
   $('t-codex').onclick = () => { sound.unlock(); openCodex(); };
   $('t-tut').onclick = () => { sound.unlock(); controls(); };
   $('t-set').onclick = () => openSettings(() => showTitleMenu(true));
+  $('t-games').onclick = () => otherGames();
   $('t-look').onclick = openLook;
   $('t-online').onclick = () => { sound.unlock(); openOnline(); };
   $('t-shelf').onclick = () => { sound.unlock(); openShelf(); };
@@ -369,22 +384,37 @@ function row(id: string, n: string, t: string, m: string, cls = '') {
 function wireRows(root: HTMLElement) {
   root.querySelectorAll<HTMLButtonElement>('.row').forEach(b => b.addEventListener('pointerenter', () => sound.hover()));
 }
-function credits() {
-  const back = screen === 'title' ? () => showTitleMenu(true) : clearScreen;
+/** A feat, once: a stamp and a line (held back while the ending runs; the toast is hidden then). */
+function earn(id: FeatId) {
+  if (!feats.earn(id)) return;
+  const f = FEATS.find(x => x.id === id)!;
+  const tell = () => { sound.stamp(); toast('업적 달성. ' + f.name + ': ' + f.desc, 5200); };
+  if (ending) { const t = window.setInterval(() => { if (!ending) { clearInterval(t); tell(); } }, 1000); } else tell();
+}
+let creditRoll: Roll | null = null;
+/** Other games by the same hand: a card each, opened in a new tab. */
+const OTHER_GAMES = [{ name: '강화대전', url: 'https://enhance-war.onrender.com', note: '같은 제작자의 다른 게임입니다. 새 탭에서 열립니다. 처음 열 때는 무료 서버가 깨어나느라 잠시 걸릴 수 있습니다.' }];
+function otherGames() {
   $('screen').className = 'dim';
-  $('screen').innerHTML = '<div class="panel dlg"><div class="ph"><span class="lbl">크레딧</span></div><div class="pb"><div class="credits">'
-    + '<p><b>제작</b> Red Nebula</p>'
-    + '<p><b>체스 세트</b> "A Beautiful Game", © 2020 ASWF (MaterialX Project), glTF 변환 © 2022 Ed Mackey. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, <a href="https://github.com/KhronosGroup/glTF-Sample-Assets" target="_blank" rel="noopener">Khronos glTF Sample Assets</a>.</p>'
-    + '<p><b>서체</b> Hahmlet / Nanum Pen Script / Archivo (SIL OFL 1.1).</p>'
-    + '<p><b>범선</b> Poly Haven 「Ship Pinnace」 (CC0).</p>'
-    + '<p><b>극장</b> Poly Haven 「Theater 01」, 「Theater 02」 HDRI, 「Black Painted Planks」 (CC0).</p>'
-    + '<p><b>청음실</b> 턴테이블 「Record Player」(CGTrader, 라이선스 구매), 「Stewart’s Antique Record Player」, 「Victorian Phone」. 승강기 기어는 @rulecad/gears(MIT)로 그린 인벌류트 치형, 철판 질감 Poly Haven 「Metal Plate」, 「Rusty Metal 04」 (CC0).</p>'
-    + '<p><b>바다 / 구름</b> FFT 바다: dli/waves © David Li (MIT) 이식 / 볼류메트릭 구름 / 대기: takram three-geospatial (MIT) / postprocessing (Zlib).</p>'
-    + '<p><b>라이브러리</b> three.js (MIT), Rapier 물리 (Apache-2.0), GSAP (GreenSock 표준 라이선스, 무료), Draco & Basis Universal 디코더 (Apache-2.0). 온라인: Colyseus (MIT), Firebase (Apache-2.0). 규칙 검증: chess.js (BSD-2).</p>'
-    + '<p><b>음악</b> Original Soundtrack 14곡, 작곡 Red Nebula.</p><p><b>효과음</b> 전부 실시간 합성.</p></div><div class="acts">' + (store.get('v1:ending') === '1' ? '<button class="btn" id="c-end">엔딩 다시 보기</button>' : '') + '<button class="btn" id="c-back">돌아가기 <span class="k">Esc</span></button></div></div></div>';
+  $('screen').innerHTML = '<div class="panel dlg"><div class="ph"><span class="lbl">다른 게임</span></div><div class="pb"><div class="idx">'
+    + OTHER_GAMES.map((g, i) => row('og-' + i, String(i + 1).padStart(2, '0'), g.name, new URL(g.url).host, i === 0 ? 'main' : '')).join('') + '</div>'
+    + OTHER_GAMES.map(g => '<p class="sub" style="margin-top:12px">' + g.note + '</p>').join('')
+    + '<div class="acts"><button class="btn" id="og-back">돌아가기 <span class="k">Esc</span></button></div></div></div>';
+  openPanel($('screen').firstElementChild!); wireRows($('screen'));
+  OTHER_GAMES.forEach((g, i) => { $('og-' + i).onclick = () => { sound.tick(); window.open(g.url, '_blank', 'noopener'); }; });
+  $('og-back').onclick = () => showTitleMenu(true);
+}
+function credits() {
+  const back = () => { creditRoll?.stop(); creditRoll = null; if (screen === 'title') showTitleMenu(true); else clearScreen(); };
+  $('screen').className = 'dim';
+  const got = feats.list();
+  $('screen').innerHTML = '<div class="panel dlg credits-dlg"><div class="ph"><span class="lbl">크레딧</span><span class="lbl feat-count" data-tip="' + (got.map(f => f.name).join(', ') || '아직 없습니다') + '">업적 ' + got.length + ' / ' + FEATS.length + '</span></div><div class="pb"><div id="c-roll"></div>'
+    + '<div class="acts">' + (store.get('v1:ending') === '1' ? '<button class="btn" id="c-end">엔딩 다시 보기</button>' : '') + '<button class="btn" id="c-back">돌아가기 <span class="k">Esc</span></button></div></div></div>';
   openPanel($('screen').firstElementChild!);
+  creditRoll?.stop();
+  creditRoll = roll($('c-roll'), WINDOW_ROLL, { kind: 'window', pxPerSec: 34, onSpin: () => { sound.unlock(); sound.whoosh(); }, onBurn: () => sound.stamp(), onFeat: () => earn('alchemist') });
   $('c-back').onclick = back;
-  document.getElementById('c-end')?.addEventListener('click', () => { sound.unlock(); void playEnding(); });
+  document.getElementById('c-end')?.addEventListener('click', () => { creditRoll?.stop(); creditRoll = null; sound.unlock(); void playEnding(); });
 }
 
 // ── easter egg: 衝 turns over in 3D; ten turns and it burns ─────────────
@@ -405,7 +435,7 @@ function spin(target: HTMLElement, gradHost: HTMLElement) {
   gsap.to(target, { rotationY: to, duration: .75, ease: 'power3.out', transformPerspective: 500, overwrite: true });
   spinCount++;
   if (spinCount % 10 === 0) {
-    gradOn = !gradOn;
+    gradOn = !gradOn; earn('ten');
     $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on');
     gradHost.classList.toggle('grad', gradOn); $('logo').classList.toggle('grad', gradOn); document.getElementById('t-mark')?.classList.toggle('grad', gradOn);
     sound.stamp();
@@ -423,22 +453,45 @@ function resetBoard(fen: string) {
   $('case-me').innerHTML = ''; $('case-them').innerHTML = '';
   board = []; stage.writeBlackboard(board);
 }
-function matchSetup() {
+function matchSetup(anim = true) {
   $('screen').className = 'dim';
   $('screen').innerHTML = '<div class="panel dlg"><div class="ph"><span class="lbl">대국</span></div><div class="pb">'
     + '<h2>대국 조건</h2><p class="sub">백을 잡고 AI와 둡니다.</p>'
-    + '<div class="set" style="width:auto;margin-top:12px"><div class="line"><span class="lbl">규칙</span>' + segVariant() + '</div><div class="line"><span class="lbl">상대</span>' + segLevel() + '</div></div>'
+    + '<div class="set" style="width:auto;margin-top:12px"><div class="line"><span class="lbl">규칙</span>' + segVariant() + '</div>'
+    + (variant === 'clash' || variant === 'light' ? '<div class="line"><span class="lbl">성벽</span>' + segWalls() + '</div>' : '')
+    + '<div class="line"><span class="lbl">상대</span>' + segLevel() + '</div></div>'
     + '<div class="idx">' + row('g-go', '▶', '시작', 'ENTER', 'main') + row('g-back', '←', '돌아가기', 'ESC') + '</div></div></div>';
-  openPanel($('screen').firstElementChild!); wireRows($('screen'));
-  wireSegs(() => matchSetup());
+  if (anim) openPanel($('screen').firstElementChild!); wireRows($('screen'));
+  wireSegs(() => matchSetup(false));
   $('g-go').onclick = newGame; $('g-back').onclick = () => showTitleMenu(true);
   $('g-go').focus();
 }
 function segVariant() { return '<div class="seg">' + (['clash', 'light', 'classic', 'flick'] as Variant[]).map(x => '<button data-m="' + x + '" class="' + (x === variant ? 'on' : '') + '">' + VARIANT_NAME[x] + '</button>').join('') + '</div>'; }
-function segLevel() { return '<div class="seg">' + ([1, 2, 3] as Level[]).map(l => '<button data-l="' + l + '" class="' + (l === level ? 'on' : '') + '">' + LEVEL_NAME[l] + '</button>').join('') + '</div>'; }
+/** 衝 and 光 are played with the home walls unless this is switched off (ranked play always has them). */
+let wallsOn = store.get('walls') !== '0';
+function segWalls() { return '<div class="seg">' + [[1, '세운다'], [0, '없앤다']].map(([v, t]) => '<button data-w="' + v + '" class="' + (Number(wallsOn) === v ? 'on' : '') + '">' + t + '</button>').join('') + '</div>'; }
+function segLevel() { return '<div class="seg">' + ([1, 2, 3, 4] as Level[]).map(l => '<button data-l="' + l + '" class="' + (l === level ? 'on' : '') + '">' + LEVEL_NAME[l] + '</button>').join('') + '</div>'; }
 function wireSegs(after: () => void) {
   document.querySelectorAll<HTMLButtonElement>('[data-m]').forEach(b => b.onclick = () => { variant = b.dataset.m as Variant; variantBeforeLesson = undefined; mode = variant === 'classic' ? 'classic' : 'clash'; store.set('variant', variant); sound.tick(); after(); });
-  document.querySelectorAll<HTMLButtonElement>('[data-l]').forEach(b => b.onclick = () => { level = Number(b.dataset.l) as Level; store.set('level', String(level)); sound.tick(); after(); });
+  document.querySelectorAll<HTMLButtonElement>('.seg [data-l]').forEach(b => b.onclick = () => { level = Number(b.dataset.l) as Level; store.set('level', String(level)); sound.tick(); after(); });
+  document.querySelectorAll<HTMLButtonElement>('.seg [data-w]').forEach(b => b.onclick = () => { wallsOn = b.dataset.w === '1'; store.set('walls', wallsOn ? '1' : '0'); sound.tick(); after(); });
+  dragScroll();
+}
+/**
+ * A row of options wider than its panel scrolls sideways: drag it (or use the wheel). A drag that moved is not a click,
+ * and the row's ends fade where more options are hidden.
+ */
+function dragScroll(root: ParentNode = document) {
+  root.querySelectorAll<HTMLElement>('.seg').forEach(el => {
+    if (el.dataset.drag) return; el.dataset.drag = '1';
+    const edge = () => { const over = el.scrollWidth > el.clientWidth + 1; el.classList.toggle('scroll', over); el.classList.toggle('at-start', el.scrollLeft < 2); el.classList.toggle('at-end', el.scrollLeft > el.scrollWidth - el.clientWidth - 2); };
+    let g: { x: number; l: number; moved: boolean } | null = null;
+    el.addEventListener('pointerdown', e => { if (el.scrollWidth <= el.clientWidth + 1) return; g = { x: e.clientX, l: el.scrollLeft, moved: false }; });
+    window.addEventListener('pointermove', e => { if (!g) return; const dx = e.clientX - g.x; if (Math.abs(dx) > 4) g.moved = true; if (g.moved) { el.scrollLeft = g.l - dx; edge(); } });
+    window.addEventListener('pointerup', () => { if (g?.moved) { const stop = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); }; el.addEventListener('click', stop, { capture: true, once: true }); } g = null; });
+    el.addEventListener('wheel', e => { if (el.scrollWidth <= el.clientWidth + 1) return; e.preventDefault(); el.scrollLeft += e.deltaY + e.deltaX; edge(); }, { passive: false });
+    el.addEventListener('scroll', edge); requestAnimationFrame(() => { el.querySelector('.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); edge(); });
+  });
 }
 let dropToken = 0;
 /** 관람 시점 on/off (V, the eye button, Esc leaves). */
@@ -454,7 +507,7 @@ function newGame() {
   if (variantBeforeLesson) { variant = variantBeforeLesson; variantBeforeLesson = undefined; }
   mode = variant === 'classic' ? 'classic' : 'clash';
   screen = 'play'; random = rng((Math.random() * 2 ** 31) >>> 0); puz = null;
-  resetBoard(variant === 'classic' ? START : START_CLASH); // 衝 and 光 start with their home walls whole
+  resetBoard(variant === 'classic' || !wallsOn ? START : START_CLASH); // 衝 and 光 start with their home walls whole (unless switched off)
   clearScreen(); $('note').hidden = true; $('hud').hidden = false; hudFor('play');
   stage.resetCamera(); stage.aimZ = -.7; stage.aimX = 0; stage.lampFlicker(true); stage.setLamp(2700); sound.setPitch(0); sound.ambience(true);
   pyramid = false; $('btn-pyr').hidden = variant !== 'light'; $('btn-pyr').classList.remove('on'); stage.setPyramid(false, 0, new Map());
@@ -469,29 +522,29 @@ function newGame() {
 }
 
 function targetsOf(from: number): Move[] {
-  if (screen === 'puzzle' && puz) return (puz.goal.type === 'mate' ? legal(pos, 'clash') : targetMoves(pos)).filter(m => m.from === from);
+  if (screen === 'puzzle' && puz) return (puz.goal.type === 'mate' ? legal(pos, mode) : targetMoves(pos, mode)).filter(m => m.from === from);
   return (variant === 'light' && screen === 'play' ? intentions(pos) : legal(pos, mode)).filter(m => m.from === from);
 }
 /** Persistent chalk marks: targets of a problem, declared moves. */
 function drawMarks() {
   if (screen !== 'puzzle' || !puz) return;
   const c = stage.chalk;
-  if (puz.goal.type === 'target' && pz.moves.length === 0) for (const s of puz.goal.squares) c.circle([X(s), Z(s)], .46, { color: '#ff8f7a', dur: 0, alpha: .85 });
+  stage.setTargets(puz.goal.type === 'target' && pz.moves.length === 0 ? puz.goal.squares : []);
   pz.declared.forEach((u, i) => {
     const d = parseDecl(u), pts = declPts(d), mid = pts.length === 3 ? pts[1] : [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2] as [number, number];
-    c.route(pts, { color: '#ffd59a', dur: 0, alpha: .9, head: .22 });
-    c.text('①②③'[i], [mid[0] + .3, mid[1]], { size: .42, color: '#ffd59a', dur: 0 });
+    c.route(pts, { color: INK.plan, dur: 0, alpha: .9, head: .22 });
+    c.text('①②③'[i], [mid[0] + .3, mid[1]], { size: .42, color: INK.plan, dur: 0 });
   });
   if (pz.from >= 0) {
-    c.circle([X(pz.from), Z(pz.from)], .44, { color: '#ffd59a', dur: 0 });
+    c.circle([X(pz.from), Z(pz.from)], .44, { color: INK.plan, dur: 0 });
     // how this piece moves: every square it could reach on an empty board (later moves are planned blind, so blockers are not shown)
     const k = pos.board[pz.from]?.kind;
-    if (k && !declRoute) for (const t of declTargets(pz.from, k)) c.circle([X(t), Z(t)], .1, { color: '#ffd59a', dur: 0, alpha: .55 });
+    if (k && !declRoute) for (const t of declTargets(pz.from, k)) c.circle([X(t), Z(t)], .1, { color: INK.plan, dur: 0, alpha: .55 });
   }
   if (declRoute) {
-    for (const r of declRoute.list) if (r !== declRoute.list[declRoute.i]) { c.route(declPts(r), { dash: .1, alpha: .32, color: '#9fd8ff', dur: 0 }); if (r.via !== undefined) c.circle([X(r.via), Z(r.via)], .3, { dur: 0, alpha: .55, color: '#9fd8ff', dash: .07 }); }
-    c.route(declPts(declRoute.list[declRoute.i]), { color: '#ffd59a', dur: 0, alpha: .9, dash: .12 });
-    c.circle([X(declRoute.list[declRoute.i].to), Z(declRoute.list[declRoute.i].to)], .42, { color: '#ffd59a', dur: 0 });
+    for (const r of declRoute.list) if (r !== declRoute.list[declRoute.i]) { c.route(declPts(r), { dash: .1, alpha: .32, color: INK.cushion, dur: 0 }); if (r.via !== undefined) c.circle([X(r.via), Z(r.via)], .3, { dur: 0, alpha: .55, color: INK.cushion, dash: .07 }); }
+    c.route(declPts(declRoute.list[declRoute.i]), { color: INK.plan, dur: 0, alpha: .9, dash: .12 });
+    c.circle([X(declRoute.list[declRoute.i].to), Z(declRoute.list[declRoute.i].to)], .42, { color: INK.plan, dur: 0 });
   }
 }
 /** A declared move: from, to and (for a bishop's cushion shot) the rim square where it bends. Written e1b4 or e1b4@a5. */
@@ -502,9 +555,9 @@ function declTargets(from: number, k: Kind) { const t: number[] = []; for (let s
 /** A bishop with more than one way to its square: the routes on offer while the player chooses. */
 let declRoute: { list: Decl[]; i: number } | null = null;
 function drawSelection() {
-  const c = stage.chalk; c.clearNow(); drawMarks(); pending = null; routes = []; hoverRing = -1;
+  const c = stage.chalk; c.clearNow(); drawMarks(); pending = null; routes = []; hoverRing = -1; rings.clear();
   if (selected < 0) return;
-  c.circle([X(selected), Z(selected)], .44, { dur: 140, alpha: .9 });
+  c.circle([X(selected), Z(selected)], .44, { dur: 140, alpha: .9, color: INK.plain });
   const physical = screen === 'puzzle' || mode === 'clash';
   // how much the marks may reveal: puzzle seals that blind the sketch also blind the outcome colours
   const seals = screen === 'puzzle' && puz ? puz.seals : [];
@@ -514,32 +567,38 @@ function drawSelection() {
     if (m.promo && m.promo !== 'q') continue;
     const at: [number, number] = [X(m.to), Z(m.to)], run = m.via !== undefined ? cheb(m.from, m.via) + cheb(m.via, m.to) : cheb(m.from, m.to);
     if (m.flag !== 'c' && m.flag !== 'e') {
-      // quiet square: the dot grows with the run-up speed you would arrive with
+      // quiet square: a dot that grows with the run-up speed you would arrive with
       const slider = m.kind === 'b' || m.kind === 'r' || m.kind === 'q';
-      c.circle(at, slider && physical ? .06 + .09 * runSpeed(run) / C : .08, { dur: 60, alpha: .72 });
-      if (m.via !== undefined) c.circle(at, .17, { dur: 80, alpha: .45, color: '#9fd8ff' });
+      c.dot(at, slider && physical ? .07 + .07 * runSpeed(run) / C : .09, { alpha: .75 });
+      if (m.via !== undefined) c.circle(at, .2, { dur: 0, alpha: .6, color: INK.cushion, dash: .06, width: .04 });
       continue;
     }
-    if (!physical) { c.circle(at, .36, { dur: 90, alpha: .75, color: '#ffc98a' }); continue; }
-    if (m.kind === 'n') { c.circle(at, .32, { dur: 90, alpha: .85, color: '#ff8f7a' }); c.cross(at, .12, { dur: 70, alpha: .8, color: '#ff8f7a' }); continue; }
+    if (!physical) { c.circle(at, .47, { dur: 90, alpha: .8, color: INK.gain }); rings.set(m.to, { color: INK.gain }); continue; }
     let r: ReturnType<typeof make> | null = null;
     try { r = puz?.goal.type !== 'mate' && screen === 'puzzle' ? targetStep(pos, m, newton) : make(pos, m, 'clash', { newton }); } catch { r = null; }
-    const cl = r?.out.clash, p = cl ? momentum(MASS[m.kind], cl.speed) : 0;
-    // impulse is read as how much of the ring is drawn (full ring = a queen's seven-square charge)
-    const radius = .36, sweep = .14 + .86 * Math.min(1, p / pMax);
-    const foes = r ? r.out.removed.filter(x => x.side === pos.turn ? false : true).length : 0, mine = r ? r.out.removed.filter(x => x.side === pos.turn).length : 0;
-    const color = !reveal ? '#ffc98a' : mine ? '#9fc4ff' : foes ? '#ff8f7a' : '#ffc98a';
-    c.circle(at, radius, { dur: 0, alpha: .18, color, width: .03 });
-    c.circle(at, radius, { dur: 140, alpha: .92, color, sweep, start: -Math.PI / 2 });
-    if (reveal) for (let i = 0; i < foes; i++) {
-      const ang = -Math.PI / 2 + (i - (foes - 1) / 2) * .5, r0 = radius + .05, r1 = radius + .17;
-      c.path([[at[0] + Math.cos(ang) * r0, at[1] + Math.sin(ang) * r0], [at[0] + Math.cos(ang) * r1, at[1] + Math.sin(ang) * r1]], { dur: 60, delay: 80, color, alpha: .9, width: .05 });
+    const foes = r ? r.out.removed.filter(x => x.side !== pos.turn).length : 0, mine = r ? r.out.removed.filter(x => x.side === pos.turn).length : 0;
+    const color = !reveal ? INK.push : mine ? INK.loss : foes ? INK.gain : INK.push;
+    if (m.kind === 'n' && !r?.out.clash) { // a knight lands: ring and cross
+      c.circle(at, .47, { dur: 90, alpha: .9, color }); c.cross(at, .13, { dur: 70, alpha: .85, color });
+      rings.set(m.to, { color, label: '짓밟기' }); continue;
     }
-    if (m.via !== undefined) c.circle(at, radius + .1, { dur: 90, alpha: .4, color: '#9fd8ff', dash: .08 });
+    const cl = r?.out.clash, p = cl ? momentum(MASS[m.kind], cl.speed) : 0;
+    // the gauge: a faint full track, and from 12 o'clock (as you sit) clockwise an arc as long as the blow is heavy
+    const radius = .47, sweep = Math.max(.06, Math.min(1, p / pMax)); // outside the piece's base (about .4), or the base hides it
+    c.circle(at, radius, { dur: 0, alpha: .22, color, width: .03, sweep: 1, start: c.up });
+    c.circle(at, radius, { dur: 160, alpha: .95, color, sweep, start: c.up });
+    if (reveal && foes) c.spikes(at, radius, foes, .15, { dur: 60, delay: 120, color: INK.gain, alpha: .95 });
+    if (reveal && mine) c.spikes(at, radius, mine, .15, { dur: 60, delay: 120, color: INK.loss, alpha: .95, at: c.up + Math.PI });
+    if (m.via !== undefined) c.circle(at, radius - .06, { dur: 90, alpha: .55, color: INK.cushion, dash: .08, width: .035 });
+    const fell = reveal && (foes || mine) ? '  ' + [foes ? '상대 ' + foes : '', mine ? '내 기물 ' + mine : ''].filter(Boolean).join(' / ') + ' 낙하' : '';
+    rings.set(m.to, { color, label: 'p ' + p.toFixed(1) + fell });
   }
-  if (!store.get('v1:legend') && screen !== 'title') { store.set('v1:legend', '1'); toast('점은 도착 속도, 고리는 충격량입니다. 붉은 고리는 상대 기물이 떨어진다는 뜻이고, 눈금은 떨어지는 기물 수입니다', 5600); }
+  if (!store.get('v1:legend') && screen !== 'title') { store.set('v1:legend', '1'); toast('점은 그냥 갈 수 있는 칸(클수록 빨리 도착), 고리는 충돌입니다. 고리가 그려진 길이가 충격량이고, 산호색은 상대가, 청색은 내 기물이 떨어진다는 뜻입니다', 6400); }
 }
-/** Hover grows the hovered target's dot into a ring — only that ring moves; nothing else is redrawn. */
+/** what each collision ring means, for the hover note */
+const rings = new Map<number, { color: string; label?: string }>();
+/** Hover adds a thin outer ring and the blow's numbers beside it, drawn at once (an animated ring cut short by the
+ *  moving pointer used to look like a random amount of circle). Nothing else is redrawn. */
 let hoverRing = -1;
 function onHover(sq: number) {
   stage.setHover(sq);
@@ -550,11 +609,12 @@ function onHover(sq: number) {
   if (want === hoverRing) return;
   hoverRing = want; c.remove('hover');
   if (want < 0 || (pending && pending.to === want)) return;
-  const cap = !!pos.board[want];
+  const info = rings.get(want), at: [number, number] = [X(want), Z(want)];
   c.layer = 'hover';
-  c.circle([X(want), Z(want)], .42, { dur: 150, alpha: .85, color: cap ? '#ffc98a' : '#f3efe2' });
+  c.circle(at, .6, { dur: 0, alpha: .75, color: info?.color ?? INK.plain, width: .035 });
+  if (info?.label) c.text(info.label, [at[0], at[1] + (c.seat === 'w' ? -.78 : .78)], { size: .36, dur: 0, color: info.color, alpha: 1 });
   // a cushion shot shows where it bends before it is clicked
-  for (const m of targetsOf(selected).filter(m => m.to === want && m.via !== undefined && (!m.promo || m.promo === 'q'))) c.route(routePts(m), { dash: .1, alpha: .4, color: '#9fd8ff', dur: 120 });
+  for (const m of targetsOf(selected).filter(m => m.to === want && m.via !== undefined && (!m.promo || m.promo === 'q'))) c.route(routePts(m), { dash: .1, alpha: .5, color: INK.cushion, dur: 0 });
   c.layer = '';
 }
 /** A move's path on the board: straight, or bent at the rim where a bishop's cushion shot rebounds. */
@@ -567,8 +627,8 @@ function drawRoutes() {
   c.layer = 'alt';
   for (const r of routes) {
     if (r === pending) continue;
-    c.route(routePts(r), { dash: .1, alpha: .32, color: '#9fd8ff', dur: 120 });
-    c.circle([X(r.via!), Z(r.via!)], .3, { dur: 120, alpha: .55, color: '#9fd8ff', dash: .07 });
+    c.route(routePts(r), { dash: .1, alpha: .32, color: INK.cushion, dur: 120 });
+    c.circle([X(r.via!), Z(r.via!)], .3, { dur: 120, alpha: .55, color: INK.cushion, dash: .07 });
   }
   c.layer = '';
   if (!routesTaught) { routesTaught = true; toast('길이 두 갈래입니다. 흐린 길의 꺾이는 칸을 누르거나 Tab, 마우스 휠로 바꿀 수 있습니다', 4200); }
@@ -581,7 +641,7 @@ function preview(m: Move) {
   const c = stage.chalk;
   c.remove('hover'); hoverRing = -1;
   // the clicked target keeps a ring; the preview grows out of the two rings
-  c.remove('target'); c.layer = 'target'; c.circle([X(m.to), Z(m.to)], .42, { dur: 0, alpha: .9, color: '#ffc98a' }); c.layer = '';
+  c.remove('target'); c.layer = 'target'; c.circle([X(m.to), Z(m.to)], .6, { dur: 0, alpha: .9, color: rings.get(m.to)?.color ?? INK.plain, width: .05 }); c.layer = '';
   const quiet = () => { c.remove('pre'); c.layer = 'pre'; c.tempo = 2.4; c.route(routePts(m), { dash: .12, alpha: .8, dur: 160 }); c.tempo = 1; c.layer = ''; };
   // the equations only appear with the aiming chalk on: if it was switched off (A), say so once instead of failing silently
   if (!aimOn) { if (!aimHinted) { aimHinted = true; toast('조준 판서가 꺼져 있어 공식이 보이지 않습니다. A 키로 켤 수 있습니다', 3600); } return quiet(); }
@@ -596,20 +656,22 @@ async function onSquare(sq: number, button: number) {
   sound.unlock();
   if (pyramid) { togglePyramid(false); return; }
   if (screen === 'lesson' && expPhase === 'controls') { if (button === 2) checkCtl('cancel'); else if (pos.board[sq]?.side === 'w') checkCtl('select'); }
+  if (screen === 'workshop') { if (document.querySelector('#screen.bench')) workshop.click(sq, button); return; }
   if (screen === 'puzzle' && puz && declaring()) return declareClick(sq, button);
   if (busy || (screen !== 'play' && screen !== 'lesson' && screen !== 'puzzle') || pos.turn !== me) return;
   if (screen === 'lesson' && expPhase !== 'do') return;
   if (button === 2 || sq < 0) { selected = -1; pending = null; drawSelection(); if (screen === 'lesson') hint(); return; }
   const own = pos.board[sq];
-  if (own?.side === me && sq !== selected && !(pending && pending.to === sq)) { selected = sq; pending = null; sound.tick(); drawSelection(); if (screen === 'lesson') hint(); return; }
+  if (own?.side === me && sq !== selected && !(pending && pending.to === sq)) { selected = sq; pending = null; sound.tick(); drawSelection(); if (screen === 'lesson') { tourSeen(own.kind); hint(); } return; }
   if (selected < 0) return;
   // two routes on offer: a click on the other route's bend switches to it
   if (pending && routes.length > 1) { const alt = routes.find(r => r !== pending && r.via === sq); if (alt) { pickRoute(alt); return; } }
   const ms = targetsOf(selected).filter(m => m.to === sq);
   if (!ms.length) { selected = -1; pending = null; drawSelection(); if (screen === 'lesson') hint(); return; }
   if (screen === 'lesson') {
-    const e = EXPERIMENTS[exp];
-    if (e.id !== 'move' && (name(selected) !== e.move[0] || name(sq) !== e.move[1])) { toast('이번 실험은 분필로 표시된 수로 해 보세요'); return; }
+    const e = EXPERIMENTS[exp], want = lessonWant();
+    if (e.kind === 'tour') { toast('이번에는 기물을 하나씩 눌러 보기만 하세요'); return; }
+    if (e.id !== 'move' && (name(selected) !== want[0] || name(sq) !== want[1])) { toast('이번 실험은 분필로 표시된 수로 해 보세요'); return; }
   }
   // first click on a target: show what will happen; second click: do it
   if (!pending || pending.to !== sq || pending.from !== selected) {
@@ -668,7 +730,7 @@ async function commit(m: Move) {
   if (match && screen === 'play') return onlineCommit(m);
   if (variant === 'light' && screen === 'play') return lightTurn(m);
   await play(m);
-  if (screen === 'lesson') { busy = false; return explain(); }
+  if (screen === 'lesson') { busy = false; return lessonMoved(); }
   if (await finished()) return;
   await aiTurn();
 }
@@ -823,7 +885,7 @@ async function flickAI() {
     const a = mine.find(p => p.kind !== 'k') ?? mine[0]; if (!a) { await flickResolve('b'); return; }
     const d = Math.hypot(a.x, a.z) || 1; best = { a, ux: -a.x / d, uz: -a.z / d, power: 1.4, score: 0 };
   }
-  const spread = level === 1 ? .28 : level === 2 ? .11 : .04;
+  const spread = level === 1 ? .28 : level === 2 ? .11 : level === 3 ? .04 : .015;
   const ang = Math.atan2(best.uz, best.ux) + (random() - .5) * 2 * spread, pw = best.power * (1 + (random() - .5) * spread);
   const v = { x: Math.cos(ang) * pw, z: Math.sin(ang) * pw };
   const ax = best.a.obj.position.x, az = best.a.obj.position.z;
@@ -910,41 +972,142 @@ function experiment(i: number, withControls = false) {
   pyramid = false; $('btn-pyr').hidden = true; stage.setPyramid(false, 0, new Map());
   if (variantBeforeLesson === undefined) variantBeforeLesson = variant;
   variant = 'clash'; mode = 'clash'; puz = null;
-  screen = 'lesson'; exp = i; guess = -1;
+  screen = 'lesson'; exp = i; guess = -1; scriptStep = 0; toured.clear(); lessonToken++;
   const e = EXPERIMENTS[i];
   resetBoard(e.fen);
   clearScreen(); $('hud').hidden = false; hudFor('lesson');
   stage.resetCamera(); stage.aimZ = -3.3; stage.aimX = 0; stage.lampFlicker(true); stage.setLamp(2700); sound.setPitch(0); sound.ambience(true);
   if (stage.world !== 'lab') void goWorld('lab', false);
   if (withControls) { Object.assign(ctl, { select: false, rotate: false, zoom: false, cancel: false }); expPhase = 'controls'; setStatus('조작', false, '실험 노트 / 00'); note(); openPanel($('note')); return; }
-  setStatus(e.title.replace(/^실험 \d+ \/ /, ''), false, '실험 노트 / ' + pad(i + 1, 2));
+  setStatus(e.title, false, '실험 노트 / ' + pad(i + 1, 2));
+  if (e.kind === 'legend') { expPhase = 'explain'; note(); openPanel($('note')); drawLegend(); return; }
   expPhase = e.predict ? 'predict' : 'do';
   note(); openPanel($('note'));
-  if (expPhase === 'do') hint();
+  if (expPhase === 'do') startDo();
 }
+/** The observe phase begins: a script's opening move is played for Black, then the hint is chalked. */
+function startDo() {
+  const e = EXPERIMENTS[exp], token = lessonToken;
+  if (e.kind === 'script' && e.script?.first && scriptStep === 0) {
+    busy = true;
+    void (async () => { await wait(700); if (token !== lessonToken) return; await playUci(e.script!.first!); busy = false; if (token === lessonToken) hint(); })();
+    return;
+  }
+  hint();
+}
+let scriptStep = 0, lessonToken = 0;
+const toured = new Set<Kind>();
+/** The move this experiment wants now (a script moves on, step by step). */
+function lessonWant(): [string, string] {
+  const e = EXPERIMENTS[exp];
+  if (e.kind === 'script' && e.script) { const u = e.script.you[scriptStep] ?? e.script.you[e.script.you.length - 1]; return [u.slice(0, 2), u.slice(2, 4)]; }
+  return e.move;
+}
+/** Play a move given as e2e4 (a script's reply), with the full animation. */
+async function playUci(u: string) {
+  const m = legal(pos, mode).find(x => name(x.from) + name(x.to) === u.slice(0, 4) && (!x.promo || x.promo === 'q'));
+  if (m) await play(m);
+}
+function tourSeen(k: Kind) {
+  const e = EXPERIMENTS[exp];
+  if (e.kind !== 'tour' || expPhase !== 'do' || toured.has(k)) return;
+  toured.add(k); note();
+  if (e.tour!.every(x => toured.has(x))) window.setTimeout(() => { if (EXPERIMENTS[exp] === e) explain(); }, 1400);
+}
+async function lessonMoved() {
+  const e = EXPERIMENTS[exp], token = lessonToken;
+  if (e.kind === 'script' && e.script) {
+    const reply = e.script.them[scriptStep], say = e.script.say[scriptStep];
+    scriptStep++;
+    if (scriptStep < e.script.you.length) {
+      busy = true;
+      if (reply) { await wait(800); if (token !== lessonToken) return; await playUci(reply); }
+      busy = false; if (token !== lessonToken) return;
+      scriptSay = say ?? ''; note(); hint();
+      return;
+    }
+  }
+  explain();
+}
+let scriptSay = '';
+const KO_PIECE: Record<Kind, string> = { k: '킹', q: '퀸', r: '룩', b: '비숍', n: '나이트', p: '폰' };
+/** The legend: the queen on d4 is selected (the marks are the game's own), and each kind of mark is labelled in chalk. */
+function drawLegend() {
+  const token = lessonToken;
+  window.setTimeout(() => {
+    if (token !== lessonToken) return;
+    selected = parse('d4'); drawSelection();
+    const c = stage.chalk, lab = (t: string, at: [number, number], color: string = INK.plain) => c.text(t, at, { size: .36, color, delay: 300, alpha: 1 });
+    lab('고른 기물', [X(parse('d4')), Z(parse('d4')) - .8]);
+    for (const [sq, r] of rings) lab(r.color === INK.gain ? '상대가 떨어짐' : r.color === INK.loss ? '내 기물이 떨어짐' : '밀기만', [X(sq), Z(sq) - .85], r.color);
+    lab('천천히 도착', [X(parse('c3')), Z(parse('c3')) - .6]); lab('빨리 도착', [X(parse('a7')), Z(parse('a7')) - .6]);
+    lab('성벽 0 무너짐', [X(parse('a1')) - .2, Z(parse('a1')) - 1.05], '#d2483a'); lab('성벽 1 금 감', [X(parse('f1')), Z(parse('f1')) - 1.05], '#ff9b46');
+    stage.setTargets([parse('h8')]); lab('문제의 표적', [X(parse('h8')), Z(parse('h8')) + .85], '#ff5b46');
+  }, 900);
+}
+/** A small drawing of each mark for the legend's list (the same colours and shapes the board uses). */
+function legendIcon(k: string) {
+  const svg = (inner: string) => '<svg viewBox="-12 -12 24 24" width="26" height="26" aria-hidden="true">' + inner + '</svg>';
+  const ring = (c: string, sweep = 1, w = 2) => { const a = sweep * Math.PI * 2 - .0001, x = 9 * Math.sin(a), y = -9 * Math.cos(a); return '<circle r="9" fill="none" stroke="' + c + '" stroke-opacity=".25" stroke-width="1.2"/><path d="M0 -9 A9 9 0 ' + (sweep > .5 ? 1 : 0) + ' 1 ' + x.toFixed(2) + ' ' + y.toFixed(2) + '" fill="none" stroke="' + c + '" stroke-width="' + w + '" stroke-linecap="round"/>'; };
+  switch (k) {
+    case 'sel': return svg('<circle r="9" fill="none" stroke="' + INK.plain + '" stroke-width="2"/>');
+    case 'dot': return svg('<circle r="2" fill="' + INK.plain + '" cx="-5"/><circle r="4" fill="' + INK.plain + '" cx="5"/>');
+    case 'gauge': return svg(ring(INK.push, .62));
+    case 'gain': return svg(ring(INK.gain, .8) + '<path d="M0 -10 V-12.5" stroke="' + INK.gain + '" stroke-width="2.2" stroke-linecap="round"/>');
+    case 'loss': return svg(ring(INK.loss, .45) + '<path d="M0 10 V12.5" stroke="' + INK.loss + '" stroke-width="2.2" stroke-linecap="round"/>');
+    case 'stomp': return svg('<circle r="9" fill="none" stroke="' + INK.gain + '" stroke-width="2"/><path d="M-4 -4 L4 4 M4 -4 L-4 4" stroke="' + INK.gain + '" stroke-width="2" stroke-linecap="round"/>');
+    case 'cushion': return svg('<path d="M-10 8 L-2 -6 L8 6" fill="none" stroke="' + INK.cushion + '" stroke-width="2" stroke-dasharray="3 2.4"/><circle cx="-2" cy="-6" r="2.4" fill="none" stroke="' + INK.cushion + '" stroke-width="1.4"/>');
+    case 'hover': return svg('<circle r="10.5" fill="none" stroke="' + INK.push + '" stroke-width="1.1"/>' + ring(INK.push, .62, 1.6));
+    case 'target': return svg('<circle r="8" fill="none" stroke="#ff5b46" stroke-width="2" stroke-dasharray="10.5 2"/><path d="M0 -11 V-5 M0 11 V5 M-11 0 H-5 M11 0 H5" stroke="#ff5b46" stroke-width="1.6"/><circle r="1.4" fill="#ff5b46"/>');
+    case 'wall': return svg('<text x="-7" y="5" font-size="13" font-weight="700" fill="#e0bd78" font-family="serif">2</text><text x="3" y="5" font-size="13" font-weight="700" fill="#d2483a" font-family="serif">0</text>');
+    case 'plan': return svg('<path d="M-9 6 L8 -6" stroke="' + INK.plan + '" stroke-width="2" stroke-linecap="round"/><path d="M3 -7 L8 -6 L6 -1" fill="none" stroke="' + INK.plan + '" stroke-width="2" stroke-linecap="round"/>');
+  }
+  return '';
+}
+const LEGEND: [string, string, string][] = [
+  ['sel', '고른 기물', '내가 고른 기물'],
+  ['dot', '점', '그냥 갈 수 있는 칸. 미끄러지는 기물은 점이 클수록 빨리 도착합니다'],
+  ['gauge', '고리', '부딪치는 칸. 12시에서 시계 방향으로 그려진 길이가 충격량(한 바퀴 = 퀸의 일곱 칸 돌진)'],
+  ['gain', '산호색 고리', '상대 기물이 떨어집니다. 위쪽 가시 하나가 한 개'],
+  ['loss', '청색 고리', '내 기물도 떨어집니다. 아래쪽 가시 하나가 한 개'],
+  ['stomp', '고리와 ×', '나이트가 내려앉아 짓밟는 칸'],
+  ['cushion', '민트 점선', '비숍이 가장자리에 한 번 튕기는 쿠션 길'],
+  ['hover', '마우스를 올리면', '바깥 고리와 충격량 숫자. 한 번 누르면 결과가 판서되고, 한 번 더 누르면 둡니다'],
+  ['target', '붉은 조준경', '당구 문제의 표적'],
+  ['wall', '첫 줄 모서리의 숫자', '성벽의 상태. 2 온전, 1 금 감, 0 무너짐'],
+  ['plan', '금색 화살표', '실험 노트가 권하는 수, 선언(宣)한 계획'],
+];
 function prog() { return '<div class="prog">' + EXPERIMENTS.map((_, i) => '<i class="' + (i <= exp && expPhase !== 'controls' ? 'on' : '') + '"></i>').join('') + '</div>'; }
 function note() {
   const e = EXPERIMENTS[exp], n = $('note'); n.hidden = false;
   const skip = tutorialDone() || expPhase === 'controls' ? '<button class="skip" id="n-skip">' + (expPhase === 'controls' ? '넘어가기 →' : '노트 덮기') + '</button>' : '';
-  const head = '<div class="ph"><span class="lbl">실험 노트 / ' + (expPhase === 'controls' ? '00 조작' : pad(exp + 1, 2) + ' / ' + pad(EXPERIMENTS.length, 2)) + '</span>' + prog() + '</div><div class="pb">';
+  const head = '<div class="ph"><span class="lbl">실험 노트 / ' + (expPhase === 'controls' ? '00 조작' : pad(exp + 1, 2) + ' / ' + pad(EXPERIMENTS.length, 2) + '  ' + e.part) + '</span>' + prog() + '</div><div class="pb">';
+  const ttl = '<h3>' + e.title + '</h3>';
   if (expPhase === 'controls') {
     const c = (k: keyof typeof ctl, key: string, t: string) => '<div class="' + (ctl[k] ? 'ok' : '') + '"><b>' + (ctl[k] ? '✓ ' : '') + key + '</b>' + t + '</div>';
     n.innerHTML = head + '<h3>먼저, 손에 익히기</h3><p>아래 네 가지를 직접 해 보세요. 하나씩 체크됩니다.</p>'
       + '<div class="check">' + c('select', '클릭', '흰 기물 선택') + c('rotate', '드래그', '시점 회전') + c('zoom', '휠', '확대 / 축소') + c('cancel', '우클릭', '선택 취소') + '</div>'
       + '<div class="keys"><span class="cap">A</span><span>조준 판서. 결과를 미리 그린다</span>'
-      + '<span class="cap">R</span><span>시점 초기화</span><span class="cap">SPACE</span><span>빛 피라미드 (光)</span><span class="cap">⌫</span><span>문제: 처음 배치로</span><span class="cap">ESC</span><span>메뉴 / 선택 취소</span><span class="cap">↑↓</span><span>메뉴 이동</span></div>'
-      + '<p style="margin-top:10px"><b>판 위 표시</b> 점이 클수록 빨리 도착 / 고리가 클수록 세게 부딪침 / <span style="color:#b8402e">붉은 고리</span> 적이 떨어짐 / <span style="color:#9a6a1a">호박 고리</span> 밀기만 / <span style="color:#2c4c80">푸른 고리</span> 내 손해 / 고리 위 눈금 = 떨어지는 수</p>'
+      + '<span class="cap">V</span><span>관람 시점</span><span class="cap">R</span><span>시점 초기화</span><span class="cap">SPACE</span><span>빛 피라미드 (光)</span><span class="cap">⌫</span><span>문제: 처음 배치로</span><span class="cap">ESC</span><span>메뉴 / 선택 취소</span></div>'
+      + '<p style="margin-top:10px">판 위의 표시는 다음 장에서 한눈에 봅니다.</p>'
       + '<div class="acts">' + skip + '</div></div>';
+  } else if (e.kind === 'legend') {
+    n.innerHTML = head + ttl + '<p><span class="tw">' + e.explain + '</span></p><ul class="legend">'
+      + LEGEND.map(([k, t, d]) => '<li>' + legendIcon(k) + '<div><b>' + t + '</b><small>' + d + '</small></div></li>').join('') + '</ul>'
+      + '<div class="acts"><button class="btn main" id="n-next">다음 실험 <span class="k">ENTER</span></button>' + skip + '</div></div>';
+    $('n-next').onclick = () => experiment(exp + 1);
   } else if (expPhase === 'predict') {
-    n.innerHTML = head + '<h3>' + e.title + '</h3><p><b>예측</b> <span class="tw">' + e.predict!.q + '</span></p><div class="opts">'
+    n.innerHTML = head + ttl + '<p><b>예측</b> <span class="tw">' + e.predict!.q + '</span></p><div class="opts">'
       + e.predict!.options.map((o, i) => '<button class="row" data-o="' + i + '"><span class="n">' + 'ABC'[i] + '</span><span class="t">' + o + '</span><span class="m"></span></button>').join('') + '</div><div class="acts">' + skip + '</div></div>';
-    n.querySelectorAll<HTMLButtonElement>('[data-o]').forEach(b => b.onclick = () => { guess = Number(b.dataset.o); expPhase = 'do'; sound.tick(); note(); hint(); });
+    n.querySelectorAll<HTMLButtonElement>('[data-o]').forEach(b => b.onclick = () => { guess = Number(b.dataset.o); expPhase = 'do'; sound.tick(); note(); startDo(); });
     wireRows(n); reveal(n);
   } else if (expPhase === 'do') {
-    n.innerHTML = head + '<h3>' + e.title + '</h3>' + (guess >= 0 ? '<p>내 예측. ' + e.predict!.options[guess] + '</p>' : '') + '<p><b>관찰</b> <span class="tw">' + e.task + '</span></p><div class="acts">' + skip + '</div></div>';
+    const tour = e.kind === 'tour' ? '<div class="check">' + e.tour!.map(k => '<div class="' + (toured.has(k) ? 'ok' : '') + '"><b>' + (toured.has(k) ? '✓ ' : '') + KO_PIECE[k] + '</b></div>').join('') + '</div>' : '';
+    const line = e.kind === 'script' && scriptStep > 0 ? scriptSay : e.task;
+    n.innerHTML = head + ttl + (guess >= 0 ? '<p>내 예측. ' + e.predict!.options[guess] + '</p>' : '') + '<p><b>' + (e.kind === 'script' ? '실전' : '관찰') + '</b> <span class="tw">' + line + '</span></p>' + tour + '<div class="acts">' + skip + '</div></div>';
   } else {
     const right = e.predict ? guess === e.predict.answer : true;
-    n.innerHTML = head + '<h3>' + e.title + '</h3>' + (e.predict ? '<p class="verdict' + (right ? '' : ' miss') + '">' + (right ? '예측 적중.' : '예측과 달랐다. 정답: ' + e.predict.options[e.predict.answer]) + '</p>' : '')
+    n.innerHTML = head + ttl + (e.predict ? '<p class="verdict' + (right ? '' : ' miss') + '">' + (right ? '예측 적중.' : '예측과 달랐다. 정답: ' + e.predict.options[e.predict.answer]) + '</p>' : '')
       + '<p><b>설명</b> <span class="tw">' + e.explain + '</span></p><div class="acts"><button class="btn main" id="n-next">' + (exp === EXPERIMENTS.length - 1 ? '노트 덮고 실전으로' : '다음 실험') + ' <span class="k">ENTER</span></button><button class="btn" id="n-again">다시</button>' + skip + '</div></div>';
     $('n-next').onclick = () => { if (exp < EXPERIMENTS.length - 1) experiment(exp + 1); else { store.set('tutorial', '1'); $('note').hidden = true; newGame(); toast('이제 실전입니다. 흑은 ' + LEVEL_NAME[level] + ' AI입니다'); } };
     $('n-again').onclick = () => experiment(exp);
@@ -956,15 +1119,79 @@ function note() {
 }
 function hint() {
   const e = EXPERIMENTS[exp];
-  const [a, b] = e.move.map(parse);
-  if (e.via) { const v = parse(e.via); stage.chalk.path([[X(a), Z(a)], [X(v), Z(v)]], { dash: .16, color: '#9fd8ff', alpha: .55, dur: 200 }); stage.chalk.arrow([X(v), Z(v)], [X(b), Z(b)], { dash: .16, color: '#9fd8ff', alpha: .55, dur: 200, delay: 180 }); return; }
-  stage.chalk.arrow([X(a), Z(a)], [X(b), Z(b)], { dash: .16, color: '#9fd8ff', alpha: .55, dur: 260 });
+  if (e.kind === 'tour' || e.kind === 'legend') return;
+  const [a, b] = lessonWant().map(parse);
+  if (e.via) { const v = parse(e.via); stage.chalk.path([[X(a), Z(a)], [X(v), Z(v)]], { dash: .16, color: INK.cushion, alpha: .7, dur: 200 }); stage.chalk.arrow([X(v), Z(v)], [X(b), Z(b)], { dash: .16, color: INK.cushion, alpha: .7, dur: 200, delay: 180 }); return; }
+  stage.chalk.arrow([X(a), Z(a)], [X(b), Z(b)], { dash: .16, color: INK.plan, alpha: .7, dur: 260 });
 }
 function explain() {
   expPhase = 'explain'; busy = false;
   const e = EXPERIMENTS[exp];
   if (e.id === 'cliff') toast('킹이 가장자리에서 벗어났습니다');
   note();
+}
+
+// ── 문제 공방 (players' problems: workshop.ts draws the rooms; a work is played here like a book problem) ──
+/** A work being played: the author's clear check (`test`) or a published work; `done(moves)` when solved, null when left. */
+let workPlay: { work: Work | null; draft: WorkDraft; test: boolean; tries: number; done: (moves: string[] | null) => void } | null = null;
+const workshop = new Workshop({
+  toast, esc: t => esc(t), openPanel, tick: () => sound.tick(),
+  back: () => { screen = 'title'; stage.setTargets([]); openBook(); },
+  showBoard: (fen, targets) => {
+    screen = 'workshop'; puz = null; workPlay = null; selected = -1;
+    $('hud').hidden = true; $('pcard').hidden = true; $('tape').hidden = true;
+    if (stage.world !== 'lab') void goWorld('lab', false);
+    pos = fromFen(fen); stage.chalk.clearNow(); stage.sync(pos); stage.setTargets(targets);
+    stage.resetCamera(); stage.aimX = 0; stage.aimZ = -.4; stage.camLocked = false;
+  },
+  play: (w, done) => {
+    const d = w.draft, p: Puzzle = { id: 0, tier: Math.max(1, Math.min(10, d.stars * 2)), fen: d.fen, depth: d.depth, goal: d.goal, solution: [], total: 0, solutions: w.work?.solutions ?? 0, score: 0, seals: [], name: d.name || '이름 없는 작품' };
+    void openPuzzle(p, { work: w.work, draft: d, test: !w.work, tries: 0, done });
+  },
+  snapshot: () => stage.snapshot(512, 320, 'image/webp'),
+  account: () => account(),
+  signIn: () => signInGoogle(),
+}, () => $('screen'));
+function renderWorkCard() {
+  const wp = workPlay!, d = wp.draft, w = wp.work;
+  $('pcard').innerHTML = '<div class="ph"><span class="lbl">' + (wp.test ? '시험 풀이' : '문제 공방') + '</span>' + (w ? '<span class="wk-marks-inline">' + markHtml(w.marks) + '</span>' : '') + '</div><div class="pb">'
+    + '<div class="pname">' + esc(d.name || '이름 없는 작품') + '</div><div class="goal">' + goalText(puz!) + '</div>'
+    + (d.desc ? '<p class="wk-desc">' + esc(d.desc) + '</p>' : '')
+    + '<div class="meta"><span class="lbl">' + (w ? esc(w.authorName) + ' / ' : '') + '★'.repeat(d.stars) + '</span><span class="lbl">시도 ' + wp.tries + '</span></div>'
+    + '<div class="acts"><button class="btn sm" id="wk-leave">' + (wp.test ? '작업대로' : '열람실로') + '</button></div></div>';
+  $('wk-leave').onclick = () => leaveWork(null);
+}
+function leaveWork(moves: string[] | null) {
+  const wp = workPlay; if (!wp) return;
+  workPlay = null; puz = null; busy = false; $('pcard').hidden = true; $('tape').hidden = true; stage.setTargets([]);
+  wp.done(moves);
+  if (!wp.test) workshop.open('read');
+}
+async function workFail() {
+  const wp = workPlay!; wp.tries++;
+  sound.fail(); renderWorkCard();
+  if (wp.work) void worksApi.tried(wp.work.id, wp.tries === 1);
+  setStatus('실패했습니다. 다시 해 보세요', true, wp.test ? '시험 풀이' : '문제 공방');
+  await wait(1100);
+  if (workPlay === wp && screen === 'puzzle') { resetPuzzle(); busy = false; }
+}
+async function workSolved() {
+  const wp = workPlay!, moves = [...pz.moves]; wp.tries++;
+  await wait(500); if (workPlay !== wp) return;
+  sound.win(); await stamp('解', '', () => sound.stamp());
+  if (workPlay !== wp) return;
+  if (wp.test) { leaveWork(moves); return; }
+  const w = wp.work!;
+  $('screen').className = 'dim';
+  $('screen').innerHTML = '<div class="panel dlg result"><div class="ph"><span class="lbl">문제 공방 / 解</span>' + markHtml(w.marks) + '</div><div class="pb">'
+    + '<div class="big win">풀었다</div><p class="sub">' + esc(w.name) + '. ' + esc(w.authorName) + ' 작</p>'
+    + '<div class="detail" style="grid-template-columns:1fr;border:0;padding:0"><div class="facts"><div><span class="lbl">시도</span><b>' + wp.tries + '</b></div><div><span class="lbl">풀이한 사람</span><b id="wk-solves">' + (w.stats.solves + 1) + '</b></div><div><span class="lbl">해답 수</span><b>' + (w.solutions || '?') + '</b></div></div></div>'
+    + '<div class="idx">' + row('wk-like', '01', '좋아요', '', 'main') + row('wk-report', '02', '신고', '부적절한 이름이나 설명') + row('wk-room', '03', '열람실로', '') + '</div></div></div>';
+  openPanel($('screen').firstElementChild!); wireRows($('screen')); reveal($('screen'));
+  workPlay = null; wp.done(moves);
+  $('wk-like').onclick = async () => { const r = await worksApi.like(w.id); toast(r.ok ? '좋아요를 남겼습니다' : r.why ?? ''); };
+  $('wk-report').onclick = async () => { if (!confirm('이 작품을 신고할까요?')) return; const r = await worksApi.report(w.id); toast(r.ok ? '신고했습니다. 개발자가 살펴봅니다' : r.why ?? ''); };
+  $('wk-room').onclick = () => { puz = null; busy = false; $('pcard').hidden = true; stage.setTargets([]); workshop.open('read'); };
 }
 
 // ── 당구 문제 ────────────────────────────────────────────────────────────
@@ -995,15 +1222,16 @@ function stepText() {
 const declaring = () => !!puz && puz.seals.includes('宣') && !busy;
 let seenSeals: string[] = (() => { try { return JSON.parse(store.get('v1:seals') || '[]'); } catch { return []; } })();
 
-async function openPuzzle(p: Puzzle) {
+async function openPuzzle(p: Puzzle, work: typeof workPlay = null) {
+  workPlay = work;
   window.setTimeout(() => { if (devOn() && store.get('v1:dev:auto') === '1' && puz === p) showAnswer(); }, 2600);
-  if (isTorn(p.id)) { toast('찢어진 문제지입니다. 내일 다시 열립니다'); return; }
-  puz = p; screen = 'puzzle'; variant = variantBeforeLesson ?? variant; variantBeforeLesson = undefined; mode = 'clash';
+  if (!work && isTorn(p.id)) { toast('찢어진 문제지입니다. 내일 다시 열립니다'); return; }
+  puz = p; screen = 'puzzle'; variant = variantBeforeLesson ?? variant; variantBeforeLesson = undefined; mode = work?.draft.rule === 'classic' ? 'classic' : 'clash';
   clearScreen(); $('note').hidden = true; $('hud').hidden = false; hudFor('puzzle');
   pyramid = false; $('btn-pyr').hidden = true; stage.setPyramid(false, 0, new Map());
   stage.resetCamera(); stage.aimZ = -1.1; stage.aimX = innerWidth > innerHeight * 1.1 ? 1.3 : 0; stage.lampFlicker(true); stage.setLamp(TIERS[p.tier - 1].lamp); sound.setPitch(p.tier - 1); sound.ambience(true);
   resetPuzzle();
-  void goWorld(TIER_WORLD[p.tier - 1], true, '★' + p.tier + ' ' + TIERS[p.tier - 1].star);
+  void (work ? goWorld('lab', false) : goWorld(TIER_WORLD[p.tier - 1], true, '★' + p.tier + ' ' + TIERS[p.tier - 1].star));
   renderCard(); openPanel($('pcard'));
   const fresh = p.seals.filter(s => !seenSeals.includes(s));
   if (fresh.length) {
@@ -1025,6 +1253,7 @@ function resetPuzzle() {
 }
 function renderCard() {
   if (!puz) return;
+  if (workPlay) { renderWorkCard(); return; }
   const p = puz, r = book[p.id];
   $('pcard').innerHTML = '<div class="ph"><span class="lbl">No. ' + pad(p.id) + '</span>' + stars(p.tier) + '</div><div class="pb">'
     + (p.name ? '<div class="pname">' + p.name + '</div>' : '') + '<div class="goal">' + goalText(p) + '</div>'
@@ -1037,7 +1266,7 @@ function renderTape() {
   t.hidden = false;
   t.innerHTML = '<button class="clr" id="tp-clr" title="지우기">⌫</button>' + Array.from({ length: puz.depth }, (_, i) => {
     const u = pz.declared[i];
-    return '<div class="slot' + (i === pz.declared.length ? ' cur' : '') + '"><span class="lbl">선언 ' + (i + 1) + '</span><b>' + (u ? u.slice(0, 2) + '→' + u.slice(2, 4) + (u.includes('@') ? ' (' + u.split('@')[1] + ' 쿠션)' : '') : '. ') + '</b></div>';
+    return '<div class="slot' + (i === pz.declared.length ? ' cur' : '') + '"><span class="lbl">선언 ' + (i + 1) + '</span><b>' + (u ? u.slice(0, 2) + '→' + u.slice(2, 4) + (u.includes('@') ? ' (' + u.split('@')[1] + ' 쿠션)' : '') : '-') + '</b></div>';
   }).join('') + '<button class="go" id="tp-go"' + (pz.declared.length < puz.depth ? ' disabled' : '') + '>실행 ▶</button>';
   $('tp-clr').onclick = () => { pz.declared.pop(); pz.from = -1; declRoute = null; renderTape(); drawSelection(); };
   $('tp-go').onclick = () => void runDeclared();
@@ -1084,17 +1313,17 @@ async function puzzleMove(m: Move) {
 async function stepPuzzle(m: Move): Promise<boolean> {
   const p = puz!, before = pos;
   moveNo++;
-  const r = p.goal.type === 'mate' ? make(before, m, 'clash') : targetStep(before, m);
+  const r = p.goal.type === 'mate' ? make(before, m, mode) : targetStep(before, m, false, mode);
   await stage.play(before, r.out, r.pos);
   pos = r.pos; pz.moves.push(uci(m)); pz.tally = addTally(pz.tally, r.out);
   record(before, r.out); witness(before, r.out, 'w');
   if (p.goal.type === 'mate') {
-    if (mated(pos)) { if (kingSq(pos, 'b') >= 0) register('cliffmate', '문제'); await solvedPuzzle(); return true; }
+    if (mated(pos, mode)) { if (kingSq(pos, 'b') >= 0 && !workPlay) register('cliffmate', '문제'); await solvedPuzzle(); return true; }
     if (pz.moves.length >= p.depth) { await failPuzzle(); return true; }
     setStatus('흑이 막는 중입니다', false, 'No. ' + pad(p.id)); await wait(300);
-    const b = defend(pos);
+    const b = defend(pos, mode);
     if (!b) { await failPuzzle(); return true; }
-    const b0 = pos, rb = make(b0, b, 'clash');
+    const b0 = pos, rb = make(b0, b, mode);
     await stage.play(b0, rb.out, rb.pos); pos = rb.pos; record(b0, rb.out); witness(b0, rb.out, 'b');
     setStatus('마지막 수', true, 'No. ' + pad(p.id));
     return false;
@@ -1105,6 +1334,7 @@ async function stepPuzzle(m: Move): Promise<boolean> {
   return false;
 }
 async function failPuzzle() {
+  if (workPlay) return workFail();
   const p = puz!, r = rec(p.id); r.tries++;
   sound.fail();
   if (p.seals.includes('一')) {
@@ -1119,6 +1349,7 @@ async function failPuzzle() {
   if (puz === p && screen === 'puzzle') { resetPuzzle(); busy = false; }
 }
 async function solvedPuzzle() {
+  if (workPlay) return workSolved();
   const p = puz!, r = rec(p.id);
   const firstTry = r.tries === 0 && !r.solved;
   r.tries++;
@@ -1186,7 +1417,7 @@ function renderBook(anim = false) {
   const seals = sp.seals.length ? sp.seals.map(s => sealChip(s)).join('') : '<span class="lbl">제약 없음</span>';
   const introSeals = [...new Set(ps.flatMap(p => p.seals))];
   $('screen').className = 'dim left';
-  $('screen').innerHTML = '<div class="panel shell"><div class="ph"><span class="lbl">당구 문제</span><span class="lbl">' + total + ' / ' + PUZZLES.length + ' 풀이</span></div><div class="pb">'
+  $('screen').innerHTML = '<div class="panel shell"><div class="ph"><span class="lbl">당구 문제</span><span class="ph-r"><button class="btn sm" id="b-works" data-tip="플레이어가 지은 문제를 풀고, 직접 지어 올립니다">문제 공방</button><span class="lbl">' + total + ' / ' + PUZZLES.length + ' 풀이</span></span></div><div class="pb">'
     + '<div class="tiers">' + tiers + '</div><div class="grid">'
     + (open ? '<div style="display:flex;justify-content:space-between;align-items:end;gap:20px"><div><h2>' + TIERS[bookTier - 1].star + '</h2><div style="margin-top:6px">' + stars(bookTier) + '</div></div>'
       + '<div class="sealkey">' + (introSeals.length ? introSeals.map(s => '<span class="seal">' + s + '</span><span>' + SEAL_TEXT[s] + '</span>').join('') : '<span></span><span>조준 판서가 결과를 전부 보여 준다</span>') + '</div></div>'
@@ -1208,6 +1439,7 @@ function renderBook(anim = false) {
   });
   document.getElementById('b-go')?.addEventListener('click', () => void openPuzzle(sp));
   $('b-back').onclick = () => title(true);
+  $('b-works').onclick = () => { sound.tick(); workshop.open('read'); };
 }
 
 // ── 현상 도감 ────────────────────────────────────────────────────────────
@@ -1229,7 +1461,7 @@ function renderCodex(anim = false) {
   }).join('');
   const e = byId.get(codexSel)!, c = codex[e.id];
   const d = c ? new Date(c.t) : null, two = (n: number) => String(n).padStart(2, '0');
-  const date = d ? d.getFullYear() + '.' + two(d.getMonth() + 1) + '.' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()) : '. ';
+  const date = d ? d.getFullYear() + '.' + two(d.getMonth() + 1) + '.' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()) : '-';
   // picking an entry redraws the panel: keep the list where it was scrolled to (it used to jump back to the top)
   const scrolled = anim ? [] : [...document.querySelectorAll<HTMLElement>('#screen .plates, #screen .pb')].map(el => el.scrollTop);
   $('screen').className = 'dim left';
@@ -1238,7 +1470,7 @@ function renderCodex(anim = false) {
     + '<div class="pb"><div class="plates">' + plates + '</div><div class="aside"><div class="img"' + (c?.img ? ' style="background-image:url(' + c.img + ')"' : ' style="background:repeating-linear-gradient(45deg,rgba(236,230,214,.05) 0 1px,transparent 1px 8px),var(--ink2)"') + '></div><div class="in">'
     + '<span class="lbl">No. ' + pad(e.no) + ' / ' + GROUPS[e.group] + ' / ' + RARITY[e.rarity] + '</span><h3>' + (c ? e.name : '??? ') + '</h3>'
     + (c ? '<div class="f">' + e.formula + '</div><p>' + e.text + '</p>' : '<p>단서. ' + e.hint + '</p>')
-    + '<div class="facts"><div><span class="lbl">첫 관측</span><b>' + date + '</b></div><div><span class="lbl">관측 횟수</span><b>' + (c?.n ?? 0) + '</b></div><div><span class="lbl">장소</span><b>' + (c?.where || '. ') + '</b></div></div>'
+    + '<div class="facts"><div><span class="lbl">첫 관측</span><b>' + date + '</b></div><div><span class="lbl">관측 횟수</span><b>' + (c?.n ?? 0) + '</b></div><div><span class="lbl">장소</span><b>' + (c?.where || '-') + '</b></div></div>'
     + '<div style="margin-top:16px"><span class="lbl">도감 완성도 ' + Math.round(100 * found / ENTRIES.length) + '%</span><div class="meter"><i style="width:' + (100 * found / ENTRIES.length) + '%"></i></div></div>'
     + '<div style="margin-top:16px"><button class="btn" id="cx-back">돌아가기 <span class="k">ESC</span></button></div></div></div></div></div>';
   document.querySelectorAll<HTMLElement>('#screen .plates, #screen .pb').forEach((el, i) => { if (scrolled[i]) el.scrollTop = scrolled[i]; });
@@ -1278,6 +1510,7 @@ function openLook() {
     + '<div class="line"><span class="lbl">기물</span>' + seg('pieces') + '</div>'
     + '<div class="line"><span class="lbl">보드</span>' + seg('board') + '</div>'
     + '<div class="line"><span class="lbl">테이블</span>' + seg('table') + '</div>'
+    + '<div class="line"><span class="lbl">좌표</span><div class="seg">' + [[1, '보이기'], [0, '숨기기']].map(([v, t]) => '<button data-coords="' + v + '" class="' + (Number(settings.coords) === v ? 'on' : '') + '">' + t + '</button>').join('') + '</div></div>'
     + '<div class="acts"><button class="btn" id="l-back">돌아가기 <span class="k">Esc</span></button></div></div></div>'
     + '<div class="panel set lookd' + (open ? ' open' : '') + '"><button class="ph lk-toggle" id="lk-toggle" aria-expanded="' + open + '"><span class="lbl">세부 조정과 프리셋</span><i class="chev"></i></button>'
     + (open ? '<div class="pb">'
@@ -1293,6 +1526,7 @@ function openLook() {
   if (first) openPanel($('screen').firstElementChild!);
   const rerender = () => { const sc = $('screen').querySelector('.lookd .pb')?.scrollTop ?? 0; openLook(); const pb = $('screen').querySelector('.lookd .pb'); if (pb) pb.scrollTop = sc; };
   $('lk-toggle').onclick = () => { store.set('v1:lookdetail', open ? '0' : '1'); sound.tick(); rerender(); };
+  document.querySelectorAll<HTMLButtonElement>('[data-coords]').forEach(b => b.onclick = () => { settings.coords = b.dataset.coords === '1'; saveSettings(settings); stage.showCoords(settings.coords); sound.tick(); rerender(); });
   $('l-back').onclick = () => { stage.aimX = innerWidth > innerHeight * 1.1 ? 2.4 : 0; showTitleMenu(true); stage.flickMode = true; };
   if (!open) {
     document.querySelectorAll<HTMLButtonElement>('[data-look]').forEach(b => b.onclick = () => { (look as unknown as Record<string, string>)[b.dataset.look!] = b.dataset.v!; sound.tick(); applyLook(look); rerender(); });
@@ -1762,13 +1996,22 @@ const deckEvents: DeckEvents = {
 let deckView: { aimX: number; aimY: number; aimZ: number; dist: number; pitch: number } | null = null;
 let deckPanel: (() => void) | null = null;
 const deckTicker = (dt: number) => deck?.update(dt) ?? false;
+/** players built and uploaded ahead of time (one of each kind), so the platform never waits for a model */
+const readyDeck: Partial<Record<DeckKind, Deck>> = {};
+async function warmDeck(kind: DeckKind) {
+  if (readyDeck[kind]) return;
+  const d = await Deck.create(kind, deckEvents).catch(() => null); if (!d) return;
+  await stage.warm(d.object).catch(() => {}); readyDeck[kind] ??= d;
+}
 async function placeDeck(kind: DeckKind) {
   deck?.dispose(); deck = null;
-  const d = await Deck.create(kind, deckEvents).catch(e => { toast('턴테이블을 불러오지 못했습니다. ' + (e instanceof Error ? e.message : e)); return null; });
+  const ready = readyDeck[kind]; delete readyDeck[kind];
+  const d = ready ?? await Deck.create(kind, deckEvents).catch(e => { toast('턴테이블을 불러오지 못했습니다. ' + (e instanceof Error ? e.message : e)); return null; });
+  window.setTimeout(() => void warmDeck(kind), 3000); // the next visit gets a fresh one, also ready
   if (!d) return;
   deck = d; stage.lift.carrier.add(d.object);
   // the gramophone's horn stands tall: look at it from further and lower
-  deckView = kind === 'b' ? { aimX: .9, pitch: .42, dist: 23, aimZ: .3, aimY: 2.7 } : { aimX: .9, pitch: .8, dist: 22, aimZ: -.2, aimY: .3 };
+  deckView = kind === 'b' ? { aimX: .9, pitch: .42, dist: 21, aimZ: .3, aimY: 2.3 } : { aimX: .9, pitch: .8, dist: 22, aimZ: -.2, aimY: .3 };
   gsap.to(stage, { ...deckView, duration: 1.4, ease: 'power2.inOut' });
   d.tint(lookWhite());
   music.setTone(kind === 'b' ? 'antique' : 'clean');
@@ -1776,7 +2019,7 @@ async function placeDeck(kind: DeckKind) {
 async function openShelf() {
   if (screen === 'shelf') return;
   screen = 'shelf'; busy = true; titleToken++; // a title sequence still running must not take the screen back
-  music.stop(.8); music.held = true; sound.ambience(false); // only the record is heard here
+  riding = true; sound.ambience(false); // the theme carries the ride down; only the record is heard below
   $('hud').hidden = true; $('note').hidden = true; clearScreen();
   if (stage.world !== 'lab') await goWorld('lab', false);
   stage.flickMode = false; stage.camLocked = true; stage.chalk.clearNow(); stage.setMood(false, true);
@@ -1788,7 +2031,9 @@ async function openShelf() {
   stage.crumbleAll(); await wait(stage.reduced ? 0 : 1300);
   stage.ride(true);
   await liftSwap(async () => { stage.riders(false); await placeDeck(deckKind); });
+  riding = false; music.stop(1.6); music.held = true;
   if (screen !== 'shelf') return;
+  stage.camLocked = false; // the room is yours to look around: drag to orbit, wheel to come closer
   listenUI();
 }
 function listenUI() {
@@ -1925,12 +2170,13 @@ async function closeShelf() {
   if (shelfKeys) { document.removeEventListener('keydown', shelfKeys, true); shelfKeys = null; }
   music.onEnd = () => {}; music.setRate(1); music.stop(.6); sound.vinyl(false); sound.motor(false);
   await deck?.stop();
+  music.setTone('clean'); music.setDeckLevel(1); music.held = false; riding = true;
   gsap.to('#listen', { opacity: 0, duration: .4, onComplete: clearScreen });
   stage.pointerHook = null;
   await liftSwap(async () => { deck?.dispose(); deck = null; stage.riders(true); });
   stage.tickers.delete(deckTicker);
-  stage.ride(false);
-  music.setTone('clean'); music.held = false; sound.ambience(true);
+  stage.ride(false); riding = false; stage.camLocked = true;
+  sound.ambience(true);
   busy = false;
   void title(true); void stage.dropIn(200);
 }
@@ -1939,17 +2185,6 @@ async function closeShelf() {
 // The nebula slows and stops, the music fades, the lab returns in the dark. Two engines play one slow game while the
 // camera drifts away and the credits pass; the lamp goes out; only 衝 remains; then the title. Plays once by itself,
 // and can be watched again from the credits.
-const CREDITS: [string, string][] = [
-  ['衝', ''],
-  ['기획, 개발, 음악', 'Red Nebula'],
-  ['Original Soundtrack', '衝  The First Law  Drift  Nocturne  Absolute Zero  Inertia  Beyond Causality\nLights Out  Gambit  Sudden Death  Checkmate  Rematch  Paradox  After the Last Move'],
-  ['체스 세트', '"A Beautiful Game", ASWF (MaterialX), glTF Ed Mackey, CC BY 4.0'],
-  ['범선과 극장', 'Poly Haven 「Ship Pinnace」, 「Theater 01/02」, 「Black Painted Planks」, CC0'],
-  ['청음실', '「Record Player」 CGTrader  /  「Stewart’s Antique Record Player」  /  「Victorian Phone」\n기어: @rulecad/gears (MIT)'],
-  ['바다와 구름', 'dli/waves, David Li (MIT)  /  takram three-geospatial (MIT)'],
-  ['물리와 소리', 'Rapier (Apache-2.0)  /  모든 효과음은 실시간 합성'],
-  ['', '끝까지 함께해 주셔서 고맙습니다.'],
-];
 let endingToken = 0;
 async function playEnding() {
   const token = ++endingToken, alive = () => token === endingToken;
@@ -1968,7 +2203,7 @@ async function playEnding() {
   ending = true; resultTrack = 0; crisis = false;
   await goWorld('lab', false);
   stage.worldSpeed = 1; stage.setMood(false, true); stage.lampFlicker(true); stage.setLamp(2700);
-  resetBoard(START); stage.resetCamera(); stage.aimX = 0; stage.aimZ = -.4;
+  resetBoard(START); stage.resetCamera(); stage.aimX = 2.6; stage.aimZ = -.4; stage.calm = true; // no close-ups on collisions
   await wait(600);
   gsap.to(fade, { opacity: 0, duration: 3.5, ease: 'power1.out' });
   const t0 = performance.now(), D = 200_000; // the theme's running time
@@ -1976,19 +2211,10 @@ async function playEnding() {
   const p0 = stage.pitch, d0 = stage.dist;
   gsap.to(stage, { pitch: .62, duration: 175, ease: 'sine.inOut' });
   gsap.to(stage, { dist: 62, duration: 175, ease: 'sine.inOut' });
-  // 4. credits, one card at a time
+  // 4. the credits rise on the left like a film's, for the length of the song (every line can be turned, see credits.ts)
   const cr = document.createElement('div'); cr.id = 'credits-roll'; document.body.append(cr);
-  void (async () => {
-    await wait(9000);
-    for (const [h, b] of CREDITS) {
-      if (!alive()) return;
-      cr.innerHTML = '<div class="card"><b>' + h + '</b><span>' + b.replace(/\n/g, '<br>') + '</span></div>';
-      gsap.fromTo(cr.firstElementChild, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 2.2, ease: 'power2.out' });
-      await wait(14500);
-      if (!alive()) return;
-      await new Promise<void>(r => gsap.to(cr.firstElementChild, { opacity: 0, duration: 2, onComplete: () => r() }));
-    }
-  })();
+  const rolling = roll(cr, ENDING_ROLL, { kind: 'ending', seconds: 168, onSpin: () => sound.whoosh(), onBurn: () => sound.stamp(), onFeat: () => earn('alchemist') });
+  gsap.fromTo(cr, { opacity: 0 }, { opacity: 1, duration: 3, delay: 2 });
   // 5. two engines play one slow game (real rules, real animation and sound)
   while (alive() && performance.now() - t0 < 168_000 && !status(pos, 'clash', history).over) {
     const m = await think(pos, 'clash', 2, history);
@@ -2009,8 +2235,8 @@ async function playEnding() {
   while (alive() && performance.now() - t0 < D + 3000 && music.playing === 14) await wait(500);
   if (!alive()) return;
   await new Promise<void>(r => gsap.to(glyph, { opacity: 0, duration: 3, onComplete: () => r() }));
-  glyph.remove(); cr.remove();
-  ending = false; unlockTrack(14);
+  glyph.remove(); rolling.stop(); cr.remove(); stage.calm = false;
+  ending = false; unlockTrack(14); earn('ending');
   document.body.classList.remove('ending');
   gsap.killTweensOf(stage); stage.pitch = p0; stage.dist = d0; stage.lampFlicker(true);
   gsap.to(fade, { opacity: 0, duration: 2 });
@@ -2125,12 +2351,15 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Tab' && pending && routes.length > 1) { e.preventDefault(); cycleRoute(e.shiftKey ? -1 : 1); return; }
   const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea');
   if (typing && e.key !== 'Escape') return;
-  if ((e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.metaKey && screen !== 'boot') { toggleView(); return; }
+  if ((e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.metaKey && screen !== 'boot' && screen !== 'shelf') { toggleView(); return; }
   if (e.key === 'Escape' && stage.spectate) { toggleView(false); return; }
-  if ((e.key === 'l' || e.key === 'L') && !e.ctrlKey && !e.metaKey && stage.world === 'lab') { stage.setMood(!stage.moody); return; }
+  if ((e.key === 'l' || e.key === 'L') && !e.ctrlKey && !e.metaKey && stage.world === 'lab' && screen !== 'shelf') { stage.setMood(!stage.moody); return; }
   const overlay = !!$('screen').innerHTML;
+  if (screen === 'workshop' && document.querySelector('#screen.bench') && workshop.key(e)) { e.preventDefault(); return; }
   if (e.key === 'Escape') {
     if (cancelPromotion) { cancelPromotion(); return; }
+    if (document.getElementById('wk-back')) { $('wk-back').click(); return; }
+    if (workPlay && document.getElementById('wk-leave')) { $('wk-leave').click(); return; }
     if (document.querySelector('.shell') || (overlay && document.getElementById('s-back') && settingsBack)) {
       const back = document.getElementById('b-back') ?? document.getElementById('cx-back') ?? document.getElementById('s-back');
       back?.click(); return;
@@ -2138,6 +2367,7 @@ document.addEventListener('keydown', e => {
     if (document.getElementById('g-back')) { $('g-back').click(); return; }
     if (document.getElementById('l-back')) { $('l-back').click(); return; }
     if (document.getElementById('c-back')) { $('c-back').click(); return; }
+    if (document.getElementById('og-back')) { $('og-back').click(); return; }
     if (document.getElementById('n-back')) { $('n-back').click(); return; }
     if (document.getElementById('sh-back')) { $('sh-back').click(); return; }
     if (overlay && screen !== 'title' && screen !== 'over') { clearScreen(); return; }

@@ -25,7 +25,7 @@ interface Spec {
 }
 const SPECS: Record<DeckKind, Spec> = {
   a: { url: 'models/deck-a.bin', scale: 18, turn: Math.PI, center: [-.014, .1172, -.174], R: .152, rOut: .144, rIn: .062, label: .05, pivot: [.187, .12, -.213], stylus: [.0795, .118, -.0815], rpm: 100 / 3 },
-  b: { url: 'models/deck-b.bin', scale: 9.5, turn: Math.PI * .85, center: [0, .3182, 0], R: .15, rOut: .141, rIn: .066, label: .045, pivot: [0, .42, -.2555], stylus: [-.136, .32, -.022], rpm: 78 },
+  b: { url: 'models/deck-b.bin', scale: 8.2, turn: Math.PI * .85, center: [0, .3182, 0], R: .15, rOut: .141, rIn: .066, label: .045, pivot: [0, .42, -.2555], stylus: [-.136, .32, -.022], rpm: 78 },
 };
 
 /** Vinyl: grooves as fine rings, smooth margins, and the anisotropy running round the disc (the light rings round). */
@@ -133,7 +133,7 @@ export class Deck {
     const rec = root.getObjectByName('RECORD'); if (rec) rec.visible = false;
     if (this.kind === 'a') {
       this.knobs = ['Cylinder001', 'Cylinder002', 'Cylinder003'].map(n => root.getObjectByName(n)).filter(Boolean) as T.Object3D[];
-      this.knobs.forEach(k => { k.userData.rest = k.rotation.z; });
+      this.knobs.forEach(k => { k.userData.rest = k.rotation.y; }); // a knob turns about its own shaft: the cylinder's axis (local y), which faces the player
       this.speedKnob = root.getObjectByName('Cylinder008') ?? null;
     }
     // our disc: grooves that catch the light and the record's own paper label
@@ -251,6 +251,22 @@ export class Deck {
   private until(f: () => boolean) { return new Promise<void>(r => { const t0 = performance.now(); const k = () => (f() || performance.now() - t0 > 7000 ? r() : requestAnimationFrame(k)); k(); }); }
 
   // ── pointer (through the stage) ───────────────────────────────────────
+  /** the part under the hand glows faintly (its own copy of the materials, so nothing else lights up) */
+  private lit: T.Object3D | null = null;
+  private glow(o: T.Object3D | null) {
+    if (o === this.lit) return;
+    const set = (x: T.Object3D | null, on: boolean) => x?.traverse(m => {
+      const mesh = m as T.Mesh; if (!mesh.isMesh) return;
+      if (!mesh.userData.ownMat) { mesh.material = (mesh.material as T.Material).clone(); mesh.userData.ownMat = true; }
+      const mt = mesh.material as T.MeshStandardMaterial; if (!mt.emissive) return;
+      mt.emissive.setHex(on ? 0x6a4a20 : 0x000000);
+    });
+    set(this.lit, false); set(o, true); this.lit = o;
+  }
+  private partObj(part: string): T.Object3D | null {
+    return part === 'arm' ? this.arm : part === 'speed' ? this.speedKnob : part === 'crank' ? this.crank : part === 'record' ? null
+      : part === 'power' ? this.knobs[0] ?? null : part === 'volume' ? this.knobs[1] ?? null : part === 'pitch' ? this.knobs[2] ?? null : null;
+  }
   private hit(ray: T.Raycaster): { part: string; at: T.Vector3 } | null {
     const test = (o: T.Object3D | null, part: string) => { if (!o) return null; const h = ray.intersectObject(o, true)[0]; return h ? { part, at: h.point, d: h.distance } : null; };
     const hits = [
@@ -315,7 +331,7 @@ export class Deck {
         }
         return true;
       }
-      const over = !!this.hit(ray); if (over !== this.hover) { this.hover = over; canvas.style.cursor = over ? 'grab' : ''; }
+      const h = this.hit(ray), over = !!h; this.glow(h ? this.partObj(h.part) : null); if (over !== this.hover) { this.hover = over; canvas.style.cursor = over ? 'grab' : ''; }
       return over;
     }
     // up
@@ -373,7 +389,7 @@ export class Deck {
     this.lift = damp(this.lift, this.liftGoal, 5, dt); if (Math.abs(this.lift - this.liftGoal) < .002) this.lift = this.liftGoal;
     this.arm.position.y = this.spec.pivot[1] + .012 * this.lift;
     if (this.crank) this.crank.rotation.x = this.crankA;
-    for (const k of this.knobs) k.rotation.z = damp(k.rotation.z, (k.userData.rest ?? 0) + (k.userData.turn ?? 0), 14, dt);
+    for (const k of this.knobs) k.rotation.y = damp(k.rotation.y, (k.userData.rest ?? 0) - (k.userData.turn ?? 0), 14, dt);
     if (this.speedKnob) this.speedKnob.rotation.y = damp(this.speedKnob.rotation.y, this.rpm === 45 ? -1.2 : 0, 8, dt);
     for (const m of this.lamp) m.emissiveIntensity = damp(m.emissiveIntensity, this.power ? 2.5 : 0, 6, dt);
     return Math.abs(this.omega) > .001 || Math.abs(before - this.a) > 1e-5 || Math.abs(this.lift - this.liftGoal) > .002 || this.drag || !!this.grip;

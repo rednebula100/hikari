@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { FFTOcean } from './ocean';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { CloudPipeline } from './cloudworld';
 
 export type WorldId = 'lab' | 'sea' | 'clouds' | 'aurora' | 'orbit' | 'wr104' | 'club';
@@ -69,7 +70,6 @@ vec3 stars(vec3 d, float dens, float t){
   return b * mix(vec3(.78,.86,1.), vec3(1.,.88,.74), h1(c+3.));
 }`;
 const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
-const VS_WORLD = 'varying vec3 wp; void main(){ vec4 w = modelMatrix*vec4(position,1.); wp = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }';
 const VS_DIR = 'varying vec3 vd; void main(){ vd = normalize(position); vec4 w = modelMatrix*vec4(position,1.); gl_Position = projectionMatrix*viewMatrix*w; gl_Position.z = gl_Position.w*.99999; }';
 
 function dome(frag: string, uniforms: Record<string, T.IUniform>) {
@@ -77,13 +77,6 @@ function dome(frag: string, uniforms: Record<string, T.IUniform>) {
     uniforms: { t: { value: 0 }, ...uniforms }, vertexShader: VS_DIR, fragmentShader: GLSL + frag, side: T.BackSide, depthWrite: false, fog: false,
   }));
   m.renderOrder = -10; m.frustumCulled = false;
-  return m;
-}
-function surface(frag: string, uniforms: Record<string, T.IUniform>, size = 1400, transparent = false) {
-  const m = new T.Mesh(new T.PlaneGeometry(size, size), new T.ShaderMaterial({
-    uniforms: { t: { value: 0 }, ...uniforms }, vertexShader: VS_WORLD, fragmentShader: GLSL + frag, transparent, depthWrite: !transparent, fog: false,
-  }));
-  m.rotation.x = -Math.PI / 2; m.frustumCulled = false;
   return m;
 }
 const c3 = (hex: number) => new T.Color(hex);
@@ -168,8 +161,9 @@ function sea(top: number): Built {
       ship.userData.deck = top
       boat.clear(); boat.add(ship, lid); boat.add(pl); pl.position.set(0, top + 5, 14)
       boat.userData.ship = ship
-      // the waterline sits ~3 m below the main deck
-      ocean.position.y = top - 2.5 * S
+      // the waterline: about two fifths of the way up from the keel to the main deck (the arrival shot sees the whole hull)
+      const keel = new T.Box3().setFromObject(ship).min.y
+      ocean.position.y = keel + (top - keel) * .42
       progress(1);
     },
     update(t, r) {
@@ -255,33 +249,76 @@ function aurora(top: number): Built {
       col += stars(d, .045, t) * smoothstep(0., .2, d.y);
       col += aurora(d, t) * 1.4;
       gl_FragColor = vec4(col, 1.);${OUT}}`, {});
-  const snow = surface(AUR + /* glsl */`
-    uniform float t; varying vec3 wp;
-    void main(){
-      vec3 v = normalize(cameraPosition - wp);
-      vec2 p = wp.xz*.15; float h = fbm(p*.3);
-      vec3 col = mix(vec3(.07,.1,.13), vec3(.14,.19,.24), h);
-      vec3 sky = aurora(normalize(vec3(-v.x, .1, -v.z)), t);
-      float d = length(wp.xz - cameraPosition.xz);
-      col += sky*.22*smoothstep(10., 90., d);
-      vec2 c = floor(wp.xz*7.); float sp = step(.992, h1(c)) * pow(max(0., sin(t*2.5 + h1(c+1.)*40.)), 10.) * smoothstep(40., 12., d);
-      col += vec3(.7,.9,1.)*sp;
-      col = mix(col, vec3(.015,.045,.055), smoothstep(60., 420., d));
-      gl_FragColor = vec4(col, 1.);${OUT}}`, {});
-  snow.position.y = top - 1.2;
+  // the frozen lake: a real planar mirror (three.js Reflector, MIT) of the aurora and the stars, seen through black
+  // ice. The reflection is bent by the ice's frost and broken by a network of fractures (cells of a Voronoi pattern,
+  // white where the ice cracked, darker in the cells); far off, wind-blown snow covers it and it fades into the night.
+  const lake = new Reflector(new T.PlaneGeometry(1400, 1400), {
+    textureWidth: Math.round(innerWidth * .5), textureHeight: Math.round(innerHeight * .5), clipBias: .003,
+    shader: {
+      name: 'IceLake',
+      uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, t: { value: 0 } },
+      vertexShader: /* glsl */`
+        uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 wp;
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
+        void main(){ vUv = textureMatrix * vec4(position, 1.); vec4 w = modelMatrix * vec4(position, 1.); wp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+          #include <logdepthbuf_vertex>
+        }`,
+      fragmentShader: GLSL + /* glsl */`
+        uniform sampler2D tDiffuse; uniform float t; varying vec4 vUv; varying vec3 wp;
+        #include <logdepthbuf_pars_fragment>
+        // distance to the nearest Voronoi edge, and the cell's own random value
+        vec2 voronoi(vec2 x){
+          vec2 n = floor(x), f = fract(x), mg, mr; float md = 8.;
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++){ vec2 g = vec2(float(i), float(j)), o = vec2(h1(n + g), h1(n + g + 17.)); vec2 r = g + o - f; float d = dot(r, r); if (d < md){ md = d; mr = r; mg = g; } }
+          md = 8.;
+          for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++){ vec2 g = mg + vec2(float(i), float(j)), o = vec2(h1(n + g), h1(n + g + 17.)); vec2 r = g + o - f; if (dot(mr - r, mr - r) > .00001) md = min(md, dot(.5*(mr + r), normalize(r - mr))); }
+          return vec2(md, h1(n + mg));
+        }
+        void main(){
+          #include <logdepthbuf_fragment>
+          vec3 v = normalize(cameraPosition - wp); float dist = length(wp.xz - cameraPosition.xz);
+          vec2 p = wp.xz;
+          // frost bends the mirror a little; more where the ice is rough
+          float frost = fbm(p * .35);
+          vec2 bend = (vec2(fbm(p * .9 + 3.), fbm(p * .9 + 11.)) - .5) * (.018 + .03 * frost);
+          vec4 uv = vUv; uv.xy += bend * uv.w;
+          vec3 refl = texture2DProj(tDiffuse, uv).rgb;
+          // fractures: two scales of cells; a thin bright line where the ice broke, a faint milky halo beside it
+          vec2 q = p + (vec2(fbm(p * .07), fbm(p * .07 + 7.)) - .5) * 14.; // warped, so the plates are not a honeycomb
+          vec2 c1 = voronoi(q * .09), c2 = voronoi(q * .45 + 5.);
+          float crack = (1. - smoothstep(.0, .022, c1.x)) * (.4 + .6 * fbm(p * 1.3)); float fine = (1. - smoothstep(.0, .012, c2.x)) * step(.45, fbm(q * .2 + 2.)) * .5;
+          float halo = (1. - smoothstep(.0, .25, c1.x)) * .25;
+          // black ice: deep teal below, each cell a little different (plates frozen at different times)
+          vec3 deep = mix(vec3(.006, .03, .04), vec3(.02, .07, .085), c1.y) * (.75 + .5 * frost);
+          float fres = .04 + .96 * pow(1. - max(v.y, 0.), 5.);
+          vec3 col = deep + refl * mix(.3, .85, fres) * (1. - .45 * frost);
+          col += vec3(.55, .8, .9) * (crack * .2 + fine * .08 + halo * .05) * smoothstep(90., 8., dist);
+          // snow blown across the ice, thicker far away; then the night
+          float drift = smoothstep(.55, .8, fbm(p * .05 + vec2(t * .002, 0.)) + dist * .0025);
+          col = mix(col, vec3(.1, .14, .18) * (.8 + .3 * fbm(p * .4)), drift * .85);
+          vec2 sc = floor(p * 7.); col += vec3(.7, .9, 1.) * step(.993, h1(sc)) * pow(max(0., sin(t * 2.5 + h1(sc + 1.) * 40.)), 10.) * smoothstep(40., 12., dist) * drift;
+          col = mix(col, vec3(.015, .045, .055), smoothstep(60., 420., dist));
+          gl_FragColor = vec4(col, 1.);${OUT}}`,
+    },
+  });
+  lake.rotation.x = -Math.PI / 2; lake.frustumCulled = false;
+  const snow = lake;
+  snow.position.y = top - 1.26; // a little below the ice block's base (coplanar faces flickered in the mirror)
   // far mountains: a jagged ring
   const ring = new T.CylinderGeometry(330, 330, 1, 256, 1, true), pa = ring.getAttribute('position');
   for (let i = 0; i < pa.count; i++) if (pa.getY(i) > 0) { const a = Math.atan2(pa.getZ(i), pa.getX(i)); const h = 14 + 22 * Math.abs(Math.sin(a * 3.1)) * (.5 + .5 * Math.sin(a * 17.3)) + 10 * Math.sin(a * 41) ** 2; pa.setY(i, h); } else pa.setY(i, 0);
   ring.computeVertexNormals();
   const mtn = new T.Mesh(ring, new T.MeshBasicMaterial({ color: 0x050d12, side: T.BackSide, fog: false })); mtn.position.y = top - 1.2;
-  const ice = new T.Mesh(new T.BoxGeometry(12, 1.2, 12), new T.MeshPhysicalMaterial({ color: 0xbfe6f2, roughness: .06, clearcoat: 1, metalness: 0, transparent: true, opacity: .93 }));
+  const ice = new T.Mesh(new T.BoxGeometry(12, 1.2, 12, 1, 1, 1), new T.MeshPhysicalMaterial({ color: 0xe8f8ff, roughness: .12, clearcoat: 1, clearcoatRoughness: .05, metalness: 0,
+    transmission: .82, thickness: 1.4, ior: 1.31, attenuationColor: new T.Color(0x3fb4c8), attenuationDistance: 2.2, specularIntensity: 1 }));
   ice.position.y = top - .6;
   const ground = new T.Group(); ground.add(shadowed(ice));
   g.add(sky, snow, mtn, ground);
   return {
     group: g, ground, floor: 6,
     light: { key: 0xe4f4ff, keyI: 200, keyPos: [2, 12, -2], keyAngle: .95, penumbra: 1, rim: 0x5effb6, rimI: .6, rimPos: [0, 8, 40], sky: 0x1c4a50, gnd: 0x0a141a, hemiI: .55, fog: 0x06141a, fogD: 0, exposure: 1, bg: 0x02070a, env: .25 },
-    update(t) { (sky.material as T.ShaderMaterial).uniforms.t.value = t; (snow.material as T.ShaderMaterial).uniforms.t.value = t; },
+    update(t) { (sky.material as T.ShaderMaterial).uniforms.t.value = t; ((snow as unknown as T.Mesh).material as T.ShaderMaterial).uniforms.t.value = t; },
   };
 }
 

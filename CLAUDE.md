@@ -15,16 +15,21 @@ board. TypeScript + three.js + Rapier + GSAP + Vite, static on GitHub Pages; ran
 - Problem book: `npx tsx tools/gen-book.ts <seed>` rewrites `src/content/puzzles.json` (minutes; run in background)
 - Balance probe: `WALLS=1 npx tsx tools/fun-stats.ts <games> <levelW> <levelB>` (bot self-play: results, lengths, mechanics)
 - Lift machine: `node tools/assets/machine.mjs` (gears from @rulecad/gears, throws on interference)
+- Steam engine: `blender -b --python tools/assets/export-steam.py -- <stl> tools/assets/out/steam.glb`, then seal
 
 ## Map
 - `src/engine/` rules (`rules.ts`: FEN incl. `~n` collapse and `#…` home walls, `make`, check = "king can be pushed off"),
-  `collide.ts` (event-driven line simulation), `ai.ts` (alpha-beta, `skillFor(rating)`), `lessons.ts`
-- `src/content/` puzzles (+ `puzzle.ts` solver), codex (phenomena detection), OST
+  `collide.ts` (event-driven line simulation), `ai.ts` (alpha-beta, `skillFor(rating)`, `deep()` = 매우 어려움), `lessons.ts`
+  (the tutorial: legend, chess, physics, fate of the board, a scripted game)
+- `src/content/` puzzles (+ `puzzle.ts` solver), `works.ts` (문제 공방: checks, C+ verifier; shared with the server), codex, OST
 - `src/render/` `stage.ts` (scene, animation, input), `lift.ts` (machine hall), `turntable.ts` (record players),
-  `worlds.ts`, `sealed.ts` (AES-GCM model loader), `props.ts` (phone, steam engine)
+  `worlds.ts`, `sealed.ts` (AES-GCM model loader), `props.ts` (phone, steam engine slider-crank), `chalk.ts` + `ink.ts`
+  (the chalk grammar: one meaning per colour and shape, spec §8)
 - `src/ui/` `app.ts` (the controller: screens, play, puzzles, online, listening room), `dev.ts` (developer mode:
-  click the phone, dial 3757), `cradle.ts` (matchmaking), `music.ts`, `audio.ts` (all synthesized), `style.css`
-- `src/online/` net and Firebase account; `server/src/` lobby, match (server-authoritative), bot (피아놀라), firebase
+  click the phone, dial 3757), `workshop.ts` (문제 공방 rooms), `credits.ts` (rolling credits), `feats.ts`, `cradle.ts`
+  (matchmaking), `music.ts`, `audio.ts` (all synthesized), `style.css`
+- `src/online/` net, Firebase account, `works.ts` (workshop API); `server/src/` lobby, match (server-authoritative), bot
+  (피아놀라), firebase, `workshop.ts` (`/works`, Firestore `works`, admin marks via `ADMIN_UIDS`)
 - `tools/assets/` Blender scripts and the sealing tools; plain third-party models stay in git-ignored `tools/assets/out`
 
 ## The owner's standing rules

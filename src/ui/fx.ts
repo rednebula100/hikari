@@ -20,6 +20,14 @@ export function reveal(root: ParentNode, sel = '.row, .reveal') {
   if (!els.length) return
   gsap.fromTo(els, { opacity: 0, x: -8 }, { opacity: 1, x: 0, duration: .22, ease: 'expo.out', stagger: .03, clearProps: 'transform' })
 }
+// One clock for the looping backgrounds: the lattice behind every panel (9 s) and the burning gradients (6 s). A panel
+// drawn again after a click used to start its drift over (a visible jump); now each new element picks up the phase the
+// page is at, so a re-render is seamless.
+const PHASED: [string, number][] = [['.panel', 9], ['.grad', 6], ['.ct.grad', 6]]
+function phase(el: HTMLElement) { const t = performance.now() / 1000; for (const [sel, P] of PHASED) if (el.matches(sel)) el.style.setProperty('--ph', -(t % P).toFixed(3) + 's') }
+if (typeof MutationObserver !== 'undefined') new MutationObserver(ms => {
+  for (const m of ms) for (const n of m.addedNodes) if (n instanceof HTMLElement) { phase(n); for (const [sel] of PHASED) n.querySelectorAll<HTMLElement>(sel).forEach(phase) }
+}).observe(document.documentElement, { childList: true, subtree: true })
 /** A panel opens like a sheet pulled down from its header. */
 export function openPanel(el: Element) {
   gsap.fromTo(el, { clipPath: 'inset(0 0 100% 0)', opacity: .4 }, { clipPath: 'inset(0 0 0% 0)', opacity: 1, duration: .26, ease: 'expo.out', clearProps: 'clipPath' })

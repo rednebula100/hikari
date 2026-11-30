@@ -141,7 +141,7 @@ function wrap(r: SdkRoom, color: Side, tc: string, opponent: PlayerCard, ev: Mat
 }
 
 /** A guest with no account is known by a random id kept on this device (its rating lasts while the server runs). */
-function guestId() {
+export function guestId() {
   try {
     let id = localStorage.getItem('v1:guest')
     if (!id) { id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 20); localStorage.setItem('v1:guest', id) }

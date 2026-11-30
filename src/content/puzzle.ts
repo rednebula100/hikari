@@ -3,7 +3,7 @@
 // Two families:
 //  • target problems: no kings, Black's pieces are frozen targets, White moves `depth` times in a row (billiards).
 //  • mate problems:   real 衝 rules with kings; Black answers with the best defence.
-import { fromFen, kingSq, kingThreatened, legal, make, name, parse, pseudo, file, rank, sq, type Kind, type Move, type Outcome, type Pos } from '../engine/rules.ts'
+import { fromFen, kingSq, kingThreatened, legal, make, name, parse, pseudo, file, rank, sq, type Kind, type Mode, type Move, type Outcome, type Pos } from '../engine/rules.ts'
 
 export type Seal = '半' | '速' | '盲' | '二' | '宣' | '敵' | '三' | '一'
 export type Goal =
@@ -50,12 +50,12 @@ export const uci = (m: Move) => name(m.from) + name(m.to) + (m.promo ?? '')
 
 // ── target problems ──────────────────────────────────────────────────────
 /** White's moves in a target problem (no legality beyond movement: there are no kings). */
-export function targetMoves(p: Pos): Move[] {
-  return pseudo(p, 'clash').filter(m => !m.promo || m.promo === 'q')
+export function targetMoves(p: Pos, mode: Mode = 'clash'): Move[] {
+  return pseudo(p, mode).filter(m => !m.promo || m.promo === 'q')
 }
 /** One White move; Black never moves, so the turn returns to White. */
-export function targetStep(p: Pos, m: Move, newton = false): { pos: Pos; out: Outcome } {
-  const r = make(p, m, 'clash', { newton })
+export function targetStep(p: Pos, m: Move, newton = false, mode: Mode = 'clash'): { pos: Pos; out: Outcome } {
+  const r = make(p, m, mode, { newton })
   r.pos.turn = 'w'; r.pos.ep = -1
   return r
 }
@@ -78,12 +78,14 @@ export function achieved(start: Pos, g: Goal, t: Tally): boolean {
 }
 
 /** Exhaustive search of a target problem: every sequence of `depth` White moves. */
-export function solveTarget(fen: string, depth: number, g: Goal, newton = false) {
+export function solveTarget(fen: string, depth: number, g: Goal, newton = false, mode: Mode = 'clash', budget = Infinity) {
+  const t0 = Date.now(); let aborted = false
   const start = fromFen(fen)
   let total = 0, solutions = 0, first: string[] | null = null, shorter = false
   const walk = (p: Pos, d: number, t: Tally, path: string[]) => {
-    for (const m of targetMoves(p)) {
-      const r = targetStep(p, m, newton), t2 = addTally(t, r.out), path2 = [...path, uci(m)]
+    for (const m of targetMoves(p, mode)) {
+      if (aborted || (budget < Infinity && Date.now() - t0 > budget)) { aborted = true; return }
+      const r = targetStep(p, m, newton, mode), t2 = addTally(t, r.out), path2 = [...path, uci(m)]
       if (d === 1) { total++; if (achieved(start, g, t2)) { solutions++; first ??= path2 } }
       else {
         if (achieved(start, g, t2)) shorter = true
@@ -92,17 +94,17 @@ export function solveTarget(fen: string, depth: number, g: Goal, newton = false)
     }
   }
   walk(start, depth, emptyTally(), [])
-  return { total, solutions, solution: first, shorter }
+  return { total, solutions, solution: first, shorter, aborted }
 }
 
 /** Play a list of UCI moves in a target problem and judge it. */
-export function playTarget(fen: string, g: Goal, moves: string[]): { ok: boolean; legal: boolean; outs: Outcome[] } {
+export function playTarget(fen: string, g: Goal, moves: string[], mode: Mode = 'clash'): { ok: boolean; legal: boolean; outs: Outcome[] } {
   const start = fromFen(fen)
   let p = start, t = emptyTally(); const outs: Outcome[] = []
   for (const u of moves) {
-    const m = findMove(targetMoves(p), u)
+    const m = findMove(targetMoves(p, mode), u)
     if (!m) return { ok: false, legal: false, outs }
-    const r = targetStep(p, m); p = r.pos; t = addTally(t, r.out); outs.push(r.out)
+    const r = targetStep(p, m, false, mode); p = r.pos; t = addTally(t, r.out); outs.push(r.out)
   }
   return { ok: achieved(start, g, t), legal: true, outs }
 }
@@ -140,39 +142,39 @@ export function findMove(ms: Move[], u: string): Move | undefined {
 
 // ── mate problems ────────────────────────────────────────────────────────
 /** Black has just been mated (or lost its king). */
-export function mated(p: Pos): boolean {
+export function mated(p: Pos, mode: Mode = 'clash'): boolean {
   if (kingSq(p, 'b') < 0) return true
-  // 衝: a side with no legal move loses, in check (mate) or not (궁지, the cornered king)
-  return p.turn === 'b' && legal(p, 'clash').length === 0
+  // 衝: a side with no legal move loses, in check (mate) or not (궁지, the cornered king); in classic only in check
+  return p.turn === 'b' && legal(p, mode).length === 0 && (mode === 'clash' || kingThreatened(p, 'b', mode))
 }
-export function mateIn1(p: Pos): Move[] {
-  return legal(p, 'clash').filter(m => mated(make(p, m, 'clash').pos))
+export function mateIn1(p: Pos, mode: Mode = 'clash'): Move[] {
+  return legal(p, mode).filter(m => mated(make(p, m, mode).pos, mode))
 }
 /** Black's reply in a mate-in-2: refute if possible, else make White's last move as rare as possible. */
-export function defend(p: Pos): Move | null {
-  const ms = legal(p, 'clash')
+export function defend(p: Pos, mode: Mode = 'clash'): Move | null {
+  const ms = legal(p, mode)
   if (!ms.length) return null
   let best: Move | null = null, bestN = Infinity
   for (const m of ms) {
-    const n = mateIn1(make(p, m, 'clash').pos).length
+    const n = mateIn1(make(p, m, mode).pos, mode).length
     if (n < bestN) { bestN = n; best = m }
     if (n === 0) break
   }
   return best
 }
 /** First moves that force mate in 2 against every defence. */
-export function mateIn2Keys(p: Pos, limit = Infinity): { keys: Move[]; total: number } {
+export function mateIn2Keys(p: Pos, limit = Infinity, mode: Mode = 'clash'): { keys: Move[]; total: number } {
   const keys: Move[] = []; let total = 0
-  for (const m of legal(p, 'clash')) {
-    const q = make(p, m, 'clash').pos
-    if (mated(q)) continue // a mate in 1 is not a key to a mate in 2
-    const replies = legal(q, 'clash')
+  for (const m of legal(p, mode)) {
+    const q = make(p, m, mode).pos
+    if (mated(q, mode)) continue // a mate in 1 is not a key to a mate in 2
+    const replies = legal(q, mode)
     if (!replies.length) continue // stalemate
     let forced = true
     for (const b of replies) {
-      const r = make(q, b, 'clash').pos
-      const wm = legal(r, 'clash'); total += wm.length
-      if (!wm.some(w => mated(make(r, w, 'clash').pos))) { forced = false; break }
+      const r = make(q, b, mode).pos
+      const wm = legal(r, mode); total += wm.length
+      if (!wm.some(w => mated(make(r, w, mode).pos, mode))) { forced = false; break }
     }
     if (forced) { keys.push(m); if (keys.length >= limit) break }
   }

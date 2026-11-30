@@ -2,12 +2,14 @@
 //   GET /healthz  → 200 {ok, version, uptime, online}  (Render health check + client wake-up probe)
 //   GET /         → redirects to the game (GAME_URL); the server itself has no page
 //   ws  /         → Colyseus: room "lobby"
+//   /works        → 문제 공방 (players' problems), see workshop.ts
 // Environment: PORT (Render sets it), ALLOWED_ORIGINS (comma list; empty = allow all, for local dev).
 import { Server, matchMaker } from '@colyseus/core'
 import { WebSocketTransport } from '@colyseus/ws-transport'
 import { LobbyRoom, VERSION } from './lobby.ts'
 import { firebase, DEV_RANKED, diag, selfCheck } from './firebase.ts'
 import { MatchRoom } from './match.ts'
+import { workshop } from './workshop.ts'
 // the rules engine is shared with the client — ranked games will be validated with exactly this code
 import { fromFen, legal, START } from '../../src/engine/rules.ts'
 
@@ -35,6 +37,7 @@ const server = new Server({
       if (origin && allow(origin)) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin') }
       next()
     })
+    workshop(app)
     app.get('/healthz', async (_req, res) => {
       const rooms = await matchMaker.query({ name: 'lobby' })
       res.setHeader('Cache-Control', 'no-store')

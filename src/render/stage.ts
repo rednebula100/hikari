@@ -2,7 +2,7 @@ import * as T from 'three';
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Lift, OPENING } from './lift';
-import { loadPhone, loadSteam } from './props';
+import { loadPhone, loadSteam, type SteamEngine } from './props';
 import { loadSet, type ChessSet } from './assets';
 import { Chalk } from './chalk';
 import { Debris } from './physics';
@@ -257,71 +257,198 @@ export class Stage {
     setTimeout(() => void this.debris.init(box, this.surface), 400); // after first paint: the WASM engine loads lazily
   }
 
-  // ── home walls (衝 v1.4): a low parapet of slate behind each first rank, one segment per file ──
+  // ── home walls (衝 v1.5): hidden in the frame behind each first rank, one per file. When a body is about to leave the
+  // board over that edge, a hatch the size of the wall unlatches (drops a little), its two leaves slide in under the
+  // frame, and the wall is wound up through the slot on a ratchet; it holds, then winds down and the hatch closes.
+  // What each segment has left is engraved as a number in the outer corner of its first-rank square. ──
   readonly walls = new T.Group();
-  private wallSegs: T.Mesh[] = [];
+  private wallSegs: { slot: T.Group; wall: T.Group; leaves: [T.Mesh, T.Mesh]; num: T.Mesh; up: number; busy: Promise<void> | null; down: number }[] = [];
   private wallHp: number[] = [];
-  private wallMats!: { whole: T.Material; cracked: T.Material };
+  private wallNumTex: T.Texture[] = [];
   private buildWalls(box: T.Box3) {
+    const W = .92, H = .34, D = .16, y0 = box.max.y, zOff = 4 + .19;
+    // slate for the wall, brass for its fittings, a dark lacquer for the hatch leaves (inlaid, with a brass hairline)
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96; const g = cv.getContext('2d')!;
     g.fillStyle = '#2a2826'; g.fillRect(0, 0, 256, 96);
     for (let i = 0; i < 900; i++) { const v = 30 + Math.random() * 26; g.fillStyle = `rgb(${v},${v - 2},${v - 4})`; g.fillRect(Math.random() * 256, Math.random() * 96, 2, 2); }
+    g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 2; for (const x of [64, 128, 192]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 96); g.stroke(); } // dressed stone courses
     const stone = new T.CanvasTexture(cv); stone.colorSpace = T.SRGBColorSpace;
-    const cr = document.createElement('canvas'); cr.width = 256; cr.height = 96; const h = cr.getContext('2d')!;
-    h.drawImage(cv, 0, 0); h.strokeStyle = 'rgba(255,170,90,.95)'; h.lineWidth = 2.2; h.lineCap = 'round';
-    for (let k = 0; k < 4; k++) { let x = 40 + Math.random() * 176, y = 0; h.beginPath(); h.moveTo(x, y); while (y < 96) { x += (Math.random() - .5) * 34; y += 8 + Math.random() * 14; h.lineTo(x, y); } h.stroke(); }
-    const crack = new T.CanvasTexture(cr); crack.colorSpace = T.SRGBColorSpace;
-    this.wallMats = {
-      whole: new T.MeshStandardMaterial({ map: stone, roughness: .78, metalness: .05 }),
-      cracked: new T.MeshStandardMaterial({ map: crack, roughness: .82, metalness: .05, emissive: 0xff7a2a, emissiveMap: crack, emissiveIntensity: .35 }),
-    };
-    const cap = new T.MeshStandardMaterial({ color: 0xb08a4a, metalness: .95, roughness: .3 });
-    const W = .96, H = .3, D = .2, y0 = box.max.y - .01, zOff = 4 + .2;
+    const lc = document.createElement('canvas'); lc.width = 128; lc.height = 32; const l = lc.getContext('2d')!;
+    l.fillStyle = '#1b1a19'; l.fillRect(0, 0, 128, 32); l.strokeStyle = 'rgba(200,160,90,.75)'; l.lineWidth = 1.5; l.strokeRect(1, 1, 126, 30);
+    l.fillStyle = 'rgba(200,160,90,.8)'; for (const x of [8, 120]) { l.beginPath(); l.arc(x, 16, 2.2, 0, Math.PI * 2); l.fill(); } // two pins
+    const leafTex = new T.CanvasTexture(lc); leafTex.colorSpace = T.SRGBColorSpace;
+    const brass = new T.MeshStandardMaterial({ color: 0xb08a4a, metalness: .95, roughness: .3 });
+    const pitMat = new T.MeshBasicMaterial({ color: 0x050403 });
+    // the numbers: brass while whole, amber when once struck, a struck-through red nought when broken
+    this.wallNumTex = ['0', '1', '2'].map(d => {
+      const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!;
+      const col = d === '2' ? '#e0bd78' : d === '1' ? '#ff9b46' : '#d2483a';
+      x.font = '600 92px "Cormorant Garamond", Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = 'rgba(0,0,0,.55)'; x.fillText(d, 66, 70); x.fillStyle = col; x.fillText(d, 64, 66);
+      if (d === '0') { x.strokeStyle = col; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); x.moveTo(34, 98); x.lineTo(94, 34); x.stroke(); }
+      const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t;
+    });
+    const above = new T.Plane(new T.Vector3(0, 1, 0), -y0 + .001); // nothing of the wall shows below the frame's face
     for (let i = 0; i < 16; i++) {
-      const f = i % 8, white = i < 8;
-      const seg = new T.Mesh(new T.BoxGeometry(W, H, D), this.wallMats.whole);
-      seg.position.set(X(f), y0 + H / 2, white ? -zOff : zOff); seg.castShadow = seg.receiveShadow = true;
-      const top = new T.Mesh(new T.BoxGeometry(W, .035, D + .03), cap); top.position.y = H / 2 + .017; seg.add(top);
-      seg.userData.home = seg.position.clone();
-      this.walls.add(seg); this.wallSegs.push(seg); this.wallHp.push(2);
+      const f = i % 8, white = i < 8, x = X(f), z = white ? -zOff : zOff;
+      const slot = new T.Group(); slot.position.set(x, y0, z);
+      const pit = new T.Mesh(new T.PlaneGeometry(W, D), pitMat); pit.rotation.x = -Math.PI / 2; pit.position.y = .0006; pit.renderOrder = 1;
+      // each leaf is clipped to the slot: sliding sideways it disappears under the frame rather than over it
+      const clip = [new T.Plane(new T.Vector3(1, 0, 0), -(x - W / 2)), new T.Plane(new T.Vector3(-1, 0, 0), x + W / 2)];
+      const leafMat = new T.MeshStandardMaterial({ map: leafTex, roughness: .5, metalness: .3, clippingPlanes: clip });
+      const leaves = [-1, 1].map(sd => { const m = new T.Mesh(new T.BoxGeometry(W / 2, .012, D), leafMat); m.position.set(sd * W / 4, .002, 0); m.receiveShadow = true; return m as T.Mesh; }) as unknown as [T.Mesh, T.Mesh];
+      const wall = new T.Group();
+      const bodyMat = new T.MeshStandardMaterial({ map: stone, roughness: .78, metalness: .05, clippingPlanes: [above] });
+      const capMat = brass.clone(); capMat.clippingPlanes = [above];
+      const body = new T.Mesh(new T.BoxGeometry(W - .02, H, D - .02), bodyMat); body.castShadow = true;
+      const cap = new T.Mesh(new T.BoxGeometry(W, .035, D + .02), capMat); cap.position.y = H / 2 + .017;
+      wall.add(body, cap);
+      for (const sx of [-1, 1]) { const strap = new T.Mesh(new T.BoxGeometry(.05, H, D + .006), capMat); strap.position.x = sx * (W / 2 - .05); wall.add(strap); }
+      wall.position.y = -H / 2 - .06; // wound down, out of sight
+      wall.userData.H = H;
+      slot.add(pit, ...leaves, wall);
+      // the number: in the outer corner of the first-rank square (a piece's base is round; the corners stay clear)
+      const num = new T.Mesh(new T.PlaneGeometry(.3, .3), new T.MeshBasicMaterial({ map: this.wallNumTex[2], transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -8 }));
+      num.rotation.x = -Math.PI / 2; num.rotation.z = Math.PI; num.position.set(x + .31, this.surface + .004, white ? -3.5 - .31 : 3.5 + .31); num.renderOrder = 3;
+      this.walls.add(slot, num);
+      this.wallSegs.push({ slot, wall, leaves, num, up: 0, busy: null, down: 0 }); this.wallHp.push(2);
     }
     this.walls.visible = false;
   }
-  /** Show the walls as the position has them (none: hidden). Newly broken segments crumble off the board. */
-  setWalls(w: number[] | undefined, animate = false) {
-    this.walls.visible = !!w && w.some(x => x > 0) || (!!w && animate);
-    if (!w) { this.walls.visible = false; return; }
+  /** The segment behind a square of a first rank (−1 elsewhere). */
+  private segAt(sq: number) { const f = sq % 8, r = sq >> 3; return r === 0 ? f : r === 7 ? 8 + f : -1; }
+  /** Numbers read from the player's seat. */
+  private wallSeat(side: 'w' | 'b') { for (const w of this.wallSegs) w.num.rotation.z = side === 'w' ? Math.PI : 0; }
+  /** Show the walls as the position has them (none: no hatches, no numbers). */
+  setWalls(w: number[] | undefined, _animate = false) {
+    this.walls.visible = !!w;
+    if (!w) return;
     w.forEach((hp, i) => {
-      const seg = this.wallSegs[i], was = this.wallHp[i];
-      if (animate && hp < was && hp === 0) this.breakWall(seg);
-      else if (!animate || hp > 0) { seg.visible = hp > 0; seg.position.copy(seg.userData.home as T.Vector3); seg.rotation.set(0, 0, 0); }
-      seg.material = hp === 1 ? this.wallMats.cracked : this.wallMats.whole;
-      this.wallHp[i] = hp;
+      const s = this.wallSegs[i]; this.wallHp[i] = hp;
+      (s.num.material as T.MeshBasicMaterial).map = this.wallNumTex[Math.max(0, Math.min(2, hp))];
     });
     this.shadowDirty = true;
   }
-  /** A segment gives way: it tips outward and goes over the edge in pieces (real bodies), with dust. */
-  private breakWall(seg: T.Mesh) {
-    const out = seg.position.z < 0 ? -1 : 1, base = seg.getWorldPosition(new T.Vector3());
-    seg.visible = false;
-    this.sound.thud(6, 6); this.sound.whoosh();
-    if (this.reduced || !this.debris.ready) return;
-    for (let k = 0; k < 3; k++) {
-      const chunk = new T.Mesh(new T.BoxGeometry(.3 + Math.random() * .1, .22, .18), this.wallMats.cracked);
-      chunk.position.set(base.x + (k - 1) * .3, base.y + .05, base.z); chunk.castShadow = true; this.scene.add(chunk);
-      const hx = .17, hy = .11, hz = .09, hull = new Float32Array([-hx, -hy, -hz, hx, -hy, -hz, -hx, hy, -hz, hx, hy, -hz, -hx, -hy, hz, hx, -hy, hz, -hx, hy, hz, hx, hy, hz]);
-      this.debris.throw(chunk, hull, new T.Vector3((Math.random() - .5) * 1.5, 1.4 + Math.random(), out * (2.5 + Math.random() * 1.5)), 2);
-    }
+  /** Wind a segment up through its hatch (resolves when it stands). Broken segments do not rise. */
+  private raiseWall(i: number) {
+    const s = this.wallSegs[i]; if (!s) return Promise.resolve();
+    s.down = 0; // a pending wind-down is cancelled
+    if (s.up >= 1 || this.wallHp[i] <= 0) return s.busy ?? Promise.resolve();
+    const H = s.wall.userData.H as number, [a, b] = s.leaves;
+    s.up = 1;
+    const run = async () => {
+      if (this.reduced) { a.position.x = -.71; b.position.x = .71; s.wall.position.y = H / 2; return; }
+      this.sound.switch();
+      await this.tween(90, u => { a.position.y = b.position.y = .002 - .018 * u; }); // unlatch: the hatch drops a hair
+      void this.tween(200, u => { const e = 1 - (1 - u) ** 3; a.position.x = -.23 - .48 * e; b.position.x = .23 + .48 * e; }); // the leaves draw in under the frame
+      let tooth = -1;
+      await this.tween(380, u => { // the ratchet: the wall climbs tooth by tooth, a little overshoot, then the pawl catches
+        const k = Math.min(1, u * 1.08), e = 1 - (1 - k) ** 2.4, step = Math.floor(e * 9);
+        if (step !== tooth) { tooth = step; this.sound.gearTick(.08); }
+        s.wall.position.y = -H / 2 - .06 + (H + .06) * (e + .02 * Math.sin(u * Math.PI) - .004 * Math.sin(e * Math.PI * 18));
+      });
+      s.wall.position.y = H / 2; this.sound.bolts(); this.shadowDirty = true;
+    };
+    s.busy = run().finally(() => { s.busy = null; });
+    return s.busy;
   }
-  /** A body struck the wall: the segment shudders, a flash, a dull knock. */
-  private wallStrike(at: T.Vector3, p: number) {
-    let best: T.Mesh | null = null, d = Infinity;
-    for (const seg of this.wallSegs) { if (!seg.visible) continue; const e = seg.getWorldPosition(new T.Vector3()).distanceTo(at); if (e < d) { d = e; best = seg; } }
+  /** Wind a segment back down and close its hatch, slowly (the engine is in no hurry once the danger has passed). */
+  private async lowerWall(i: number, fast = false) {
+    const s = this.wallSegs[i]; if (!s || s.up <= 0) return;
+    if (s.busy) await s.busy;
+    const H = s.wall.userData.H as number, [a, b] = s.leaves, y1 = s.wall.position.y;
+    s.up = 0;
+    if (this.reduced) { s.wall.position.y = -H / 2 - .06; a.position.set(-.23, .002, 0); b.position.set(.23, .002, 0); return; }
+    let tooth = -1;
+    await this.tween(fast ? 260 : 900, u => {
+      const e = fast ? u * u : u * u * (3 - 2 * u), step = Math.floor(e * 9);
+      if (step !== tooth) { tooth = step; this.sound.gearTick(fast ? .1 : .04); }
+      s.wall.position.y = y1 + (-H / 2 - .06 - y1) * e;
+    });
+    await this.tween(fast ? 140 : 260, u => { const e = u * u * (3 - 2 * u); a.position.x = -.71 + .48 * e; b.position.x = .71 - .48 * e; });
+    await this.tween(90, u => { a.position.y = b.position.y = -.016 + .018 * u; });
+    this.sound.switch(); this.shadowDirty = true;
+  }
+  /** After a move: every raised wall waits, then winds down (unless another blow raises it again meanwhile). */
+  private lowerWallsLater(ms = 1500) {
+    const t = performance.now() + ms;
+    for (const s of this.wallSegs) if (s.up > 0) s.down = t;
+    window.setTimeout(() => {
+      this.wallSegs.forEach((s, i) => { if (s.down && performance.now() >= s.down - 5) { s.down = 0; void this.lowerWall(i); } });
+    }, ms);
+  }
+  /** A body struck a raised wall: it shudders, a flash, a dull knock. A blow that breaks it strips the ratchet: the
+   *  wall drops back through the slot at once and the hatch slams. */
+  private wallStrike(i: number, p: number, breaks: boolean) {
+    const s = this.wallSegs[i]; if (!s) return;
+    const at = s.slot.getWorldPosition(new T.Vector3());
     this.sound.thud(8, Math.min(9, 2 + p / 6)); this.flash(at.clone().setY(this.surface + .35), Math.min(9, 3 + p / 8));
-    if (!best || this.reduced) return;
-    const seg = best, home = (seg.userData.home as T.Vector3).clone(), out = seg.position.z < 0 ? -1 : 1, amp = Math.min(.06, .012 + p / 900);
-    void this.tween(260, u => { seg.position.z = home.z + out * amp * Math.sin(u * Math.PI * 3) * (1 - u); });
+    if (this.reduced) return;
+    const out = at.z < 0 ? -1 : 1, amp = Math.min(.06, .012 + p / 900);
+    void this.tween(260, u => { s.wall.position.z = out * amp * Math.sin(u * Math.PI * 3) * (1 - u); }).then(() => {
+      if (!breaks) return;
+      this.sound.brake(); this.flash(at.clone().setY(this.surface + .1), 6);
+      void this.lowerWall(i, true);
+    });
   }
+  // ── problem targets: a reticle that turns on the marked square (a gun-sight ring, brackets that close in and breathe) ──
+  private reticles: T.Group[] = [];
+  private reticleTex: { ring: T.Texture; brackets: T.Texture } | null = null;
+  private reticleTextures() {
+    if (this.reticleTex) return this.reticleTex;
+    const make = (draw: (g: CanvasRenderingContext2D, under: boolean) => void) => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 512; const g = cv.getContext('2d')!;
+      g.translate(256, 256); g.lineCap = 'round';
+      g.save(); g.globalAlpha = .55; g.filter = 'blur(3px)'; g.lineWidth = 1; g.strokeStyle = '#1a0603'; g.fillStyle = '#1a0603'; draw(g, true); g.restore();
+      g.shadowColor = 'rgba(255,90,60,.9)'; g.shadowBlur = 12; draw(g, false);
+      const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t;
+    };
+    const red = '#ff5b46';
+    const ring = make((g, u) => {
+      const w = u ? 10 : 0; g.strokeStyle = u ? '#1a0603' : red; g.fillStyle = u ? '#1a0603' : red; g.lineWidth = 15 + w; // the outer ring in four arcs (the circle stays a circle)
+      for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(0, 0, 200, i * Math.PI / 2 + .2, (i + 1) * Math.PI / 2 - .2); g.stroke(); }
+      g.lineWidth = 11 + w; // the cross-hair: four ticks pointing in, stopping short of the centre
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; g.beginPath(); g.moveTo(Math.cos(a) * 236, Math.sin(a) * 236); g.lineTo(Math.cos(a) * 120, Math.sin(a) * 120); g.stroke(); }
+      g.lineWidth = 5 + w; g.setLineDash([14, 12]); g.beginPath(); g.arc(0, 0, 150, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+      g.lineWidth = 4 + w; for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, r0 = i % 6 === 0 ? 168 : 178; g.beginPath(); g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); g.lineTo(Math.cos(a) * 188, Math.sin(a) * 188); g.stroke(); }
+      g.beginPath(); g.arc(0, 0, 13 + w / 2, 0, Math.PI * 2); g.fill();
+    });
+    const brackets = make((g, u) => {
+      g.strokeStyle = u ? '#1a0603' : red; g.lineWidth = u ? 22 : 12; // four corner brackets, like a lock-on frame
+      for (let i = 0; i < 4; i++) { g.save(); g.rotate(i * Math.PI / 2 + Math.PI / 4); g.beginPath(); g.arc(0, 0, 236, -.32, .32); g.stroke();
+        g.beginPath(); g.moveTo(Math.cos(-.32) * 236, Math.sin(-.32) * 236); g.lineTo(Math.cos(-.32) * 206, Math.sin(-.32) * 206); g.stroke();
+        g.beginPath(); g.moveTo(Math.cos(.32) * 236, Math.sin(.32) * 236); g.lineTo(Math.cos(.32) * 206, Math.sin(.32) * 206); g.stroke(); g.restore(); }
+    });
+    return this.reticleTex = { ring, brackets };
+  }
+  /** Mark the problem's target squares (none: remove the marks). */
+  setTargets(squares: readonly number[]) {
+    for (const r of this.reticles) this.scene.remove(r);
+    this.reticles = [];
+    if (!squares.length) { this.tickers.delete(this.turnReticles); return; }
+    const tex = this.reticleTextures();
+    const mat = (map: T.Texture) => new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -20 });
+    for (const sq of squares) {
+      const g = new T.Group(); g.position.set(X(sq), this.surface + .02, Z(sq));
+      const ring = new T.Mesh(new T.PlaneGeometry(1.5, 1.5), mat(tex.ring)); ring.rotation.x = -Math.PI / 2; ring.renderOrder = 6; // outside the piece's base
+      const br = new T.Mesh(new T.PlaneGeometry(1.62, 1.62), mat(tex.brackets)); br.rotation.x = -Math.PI / 2; br.renderOrder = 6;
+      g.add(ring, br); g.userData = { ring, br, t0: performance.now() };
+      this.scene.add(g); this.reticles.push(g);
+    }
+    this.tickers.add(this.turnReticles);
+  }
+  private turnReticles = (dt: number) => {
+    const now = performance.now();
+    for (const g of this.reticles) {
+      const { ring, br, t0 } = g.userData as { ring: T.Mesh; br: T.Mesh; t0: number }, age = (now - t0) / 1000;
+      ring.rotation.z -= dt * .9; br.rotation.z += dt * .45; // the sight turns one way, the lock-on frame the other
+      const lock = Math.min(1, age / .45), k = 1.6 - .6 * (1 - Math.pow(1 - lock, 3)); // the brackets close in when the mark appears
+      br.scale.setScalar(k * (1 + .06 * Math.sin(now / 260)));
+      (ring.material as T.MeshBasicMaterial).opacity = .78 + .18 * Math.sin(now / 340);
+      (br.material as T.MeshBasicMaterial).opacity = Math.min(1, age / .3) * .9;
+    }
+    return this.reticles.length > 0 && !this.reduced;
+  };
 
   /** Files and ranks engraved into the frame, read like a tournament board: upright for the side the camera sits on. */
   coords!: T.Mesh;
@@ -405,18 +532,36 @@ export class Stage {
       p.position.set(-12.2, box.min.y - (b as T.Box3).min.y, 9.4);
       this.lab.add(p); this.phone = p; this.shadowDirty = true;
     }).catch(e => console.warn('phone', e));
-    // a valve steam engine on the other near corner: its flywheel idles, and runs hard while the lift moves
-    void loadSteam().then(({ obj, fly }) => {
-      obj.scale.setScalar(.14); obj.rotation.set(Math.PI, 0, 0); obj.rotateOnWorldAxis(new T.Vector3(0, 1, 0), -.5); obj.updateMatrixWorld(true); // the CAD file stands upside down
-      const b = new T.Box3().setFromObject(obj);
-      obj.position.set(13.2, box.min.y - b.min.y, 9.4);
-      this.lab.add(obj); this.steamFly = fly; this.shadowDirty = true;
+    // the mill engine: a giant at the far end of the table, its working side (crank, rod, crosshead) towards the players.
+    // Its flywheel runs in a pit in the floor, as in a real engine house; it idles, and drives hard while the lift runs.
+    void loadSteam().then(engine => {
+      const obj = engine.obj, rig = new T.Group();
+      obj.scale.setScalar(.42); obj.rotation.set(Math.PI, 0, 0); // the CAD file stands upside down
+      // beside the table, outside the lift's ring and clear of the blackboard, its working side turned to White's seat
+      rig.add(obj); rig.rotation.y = Math.atan2(18.5, 16); rig.updateMatrixWorld(true);
+      // stand it on its foot plane: the face of the base plate it was bolted to (model z = −9.1, the model's up is −z).
+      // What reached below that plate (the flywheel's rim, the lower valve chests) goes down into pits in the floor.
+      const FOOT = -9.1, all = new T.Box3().setFromObject(obj), mid = all.getCenter(new T.Vector3());
+      const footY = new T.Vector3(0, FOOT, 0).applyMatrix4(obj.matrixWorld).y;
+      rig.position.set(18.5 - mid.x, box.min.y - footY, 3 - mid.z); rig.updateMatrixWorld(true);
+      const pitMat = new T.MeshStandardMaterial({ color: 0x040302, roughness: 1 });
+      for (const [x0, x1, y0, y1] of [[10.4, 26.3, 2.4, 9.2], [-14.2, -2.4, -9.2, -5.4]]) { // model x and y ranges: flywheel, valve chests
+        const pit = new T.Mesh(new T.BoxGeometry(x1 - x0, .02, y1 - y0), pitMat);
+        pit.position.set((x0 + x1) / 2, FOOT - .015, -(y0 + y1) / 2); pit.receiveShadow = true; obj.add(pit); // glTF: y = model z, z = −model y
+      }
+      // its own lamp: warm and high, finding the brass from the front (no shadows: the board's lamp keeps those)
+      const lamp = new T.SpotLight(0xffb070, 110, 40, .5, .8, 1.4), c = new T.Box3().setFromObject(obj).getCenter(new T.Vector3());
+      lamp.position.set(c.x - 7, 14, c.z - 9); lamp.target.position.copy(c);
+      this.lab.add(rig, lamp, lamp.target); this.steam = engine; this.shadowDirty = true;
     }).catch(e => console.warn('steam', e));
     // brass rulers along the cliff edges (they ride the platform with the board)
     const brass = new T.MeshStandardMaterial({ color: 0xb08a4a, metalness: .95, roughness: .28 });
     const inner = (box.max.x - box.min.x) / 2 + .07, outer = inner + .22;
     this.lift = new Lift(box.min.y, outer, table.material as T.Material);
     this.lab.add(this.lift.group);
+    // the brass ring round the opening: the one mark that tells the table is a door (the leaves meet without a seam)
+    const seam = new T.Mesh(new T.RingGeometry(OPENING, OPENING + .07, 128, 1), brass);
+    seam.rotation.x = -Math.PI / 2; seam.position.y = box.min.y + .001; this.floor.add(seam);
 
     const ring = new T.Shape(); ring.moveTo(-outer, -outer); ring.lineTo(outer, -outer); ring.lineTo(outer, outer); ring.lineTo(-outer, outer); ring.closePath();
     const hole = new T.Path(); hole.moveTo(-inner, -inner); hole.lineTo(-inner, inner); hole.lineTo(inner, inner); hole.lineTo(inner, -inner); hole.closePath(); ring.holes.push(hole);
@@ -466,8 +611,10 @@ export class Stage {
   sync(pos: Pos, bump = true) {
     this.shadowDirty = true;
     this.setFallen(pos.fallen ?? 0);
+    if (bump) this.wallSegs.forEach((w, i) => { if (w.up > 0) void this.lowerWall(i, true); });
     this.setWalls(pos.walls);
-    if (bump) { for (const h of this.heat.values()) this.scene.remove(h.mesh); this.heat.clear(); this.epoch++; this.railLight(false, []); this.camOverride = null; this.debris.clear(); this.debris.max = 14; }
+    if (this.chalk) this.chalk.avoid = pos.board.flatMap((p, s) => p ? [[X(s), Z(s)] as [number, number]] : []);
+    if (bump) { this.setTargets([]); for (const h of this.heat.values()) this.scene.remove(h.mesh); this.heat.clear(); this.epoch++; this.railLight(false, []); this.camOverride = null; this.debris.clear(); this.debris.max = 14; }
     const live = new Set<string>();
     pos.board.forEach((p, s) => {
       if (!p) return;
@@ -562,6 +709,7 @@ export class Stage {
     const m = out.move, mover = before.board[m.from]!;
     const obj = this.model(mover);
     if (!out.clash) this.chalk.erase(220); // collisions keep the predicted equations until contact
+    if (out.walls?.length && before.walls && epoch === this.epoch) for (const w of out.walls) void this.raiseWall(w.seg);
     if (out.clash) await this.playClash(before, out);
     else if (out.stomp) await this.playStomp(obj, m.from, m.to, out.stomp.victim);
     else if (m.flag === 'k' || m.flag === 'q') {
@@ -575,7 +723,7 @@ export class Stage {
       for (const v of out.removed) { const vo = this.pieces.get(v.id); if (vo) { this.sound.clack(MASS[v.kind] + MASS[m.kind], 1); await this.sink(vo); } }
     }
     if (out.shock?.length && epoch === this.epoch) await this.playShock(m.to, out.shock);
-    if (out.walls?.length && epoch === this.epoch) this.setWalls(after.walls, true);
+    if (out.walls?.length && epoch === this.epoch) { this.setWalls(after.walls, true); this.lowerWallsLater(); }
     if (out.collapse?.length && epoch === this.epoch) for (const c of out.collapse) await this.playCollapse(c.ring, c.gone);
     if (out.collapse?.length && epoch === this.epoch) this.setWalls(after.walls, true);
     if (epoch !== this.epoch) return; // the board was replaced meanwhile (e.g. title demo skipped)
@@ -672,7 +820,7 @@ export class Stage {
     } else await this.tween(this.reduced ? 120 : 160 + cl.run * 80, u => attacker.position.lerpVectors(from, touch, u * u));
     // 2. camera on the rail, time slows
     const mid = contact ? at(contact.s) : touch;
-    if (!this.reduced) this.railCam(mid, step);
+    if (!this.reduced && !this.calm) this.railCam(mid, step);
     this.flashScreen();
     // 3. replay one turn of the simulation with a slow-motion time warp
     const P = this.reduced ? 500 : 1700, strobeDt = 1 / 12;
@@ -699,8 +847,9 @@ export class Stage {
         if (tr.exit && t >= tr.exit.t) { exited.add(tr.id); this.fall(o, step.clone().multiplyScalar(Math.sign(tr.exit.v)), Math.abs(tr.exit.v)); }
       }
       while (wallIx < cl.sim.walls.length && cl.sim.walls[wallIx].t <= t) {
-        const w = cl.sim.walls[wallIx++];
-        this.wallStrike(at(w.end === 'hi' ? cl.line.length - .5 : -.5), w.p);
+        const w = cl.sim.walls[wallIx++], seg = this.segAt(w.end === 'hi' ? cl.line[cl.line.length - 1] : cl.line[0]);
+        const hit = out.walls?.find(x => x.seg === seg), last = !cl.sim.walls.slice(wallIx).some(x => x.end === w.end);
+        if (seg >= 0) this.wallStrike(seg, w.p, !!hit && hit.hp <= 0 && last);
       }
       while (contactIx < cl.sim.contacts.length && cl.sim.contacts[contactIx].t <= t) {
         const c = cl.sim.contacts[contactIx++];
@@ -1188,8 +1337,8 @@ export class Stage {
   }
   /** the telephone on the table (it rings through to the developer's line) */
   phone: T.Object3D | null = null;
-  /** the steam engine's flywheel (turned every frame: idling, or driving while the lift runs) */
-  steamFly: T.Object3D | null = null;
+  /** the mill engine (runs every frame: idling, or driving while the lift runs) */
+  steam: SteamEngine | null = null;
   onPhone: () => void = () => {};
   private overPhone(x: number, y: number) {
     if (this.world !== 'lab' || !this.phone || !this.phone.visible) return false;
@@ -1240,6 +1389,8 @@ export class Stage {
   }
   /** The side of the table the player sits on (0 = White's side, π = Black's). */
   homeYaw = 0;
+  /** No close-ups: collisions play out from the seat (the ending). */
+  calm = false;
   resetCamera() { this.yaw = this.homeYaw; this.pitch = .9; this.dist = 21.5; this.aimY = 0; }
   /** Lowest camera pitch the current world allows (the ship's deckhouses stand around the board). */
   camFloor = 0;
@@ -1320,6 +1471,27 @@ export class Stage {
     progress(1);
   }
   /** Establishing shot: start level with the horizon (the sky of the new place), then tilt down onto the board. */
+  /**
+   * The sea's arrival: the camera starts far astern and high, the whole ship against the sunset, sweeps in along a
+   * curve over the rigging and comes down into the player's seat (the world's own distance limit would otherwise keep
+   * the ship out of sight). Resolves when the seat is reached, so the pieces drop in after it.
+   */
+  async flyIn(ms = 7400) {
+    if (this.reduced) return;
+    const yaw = this.homeYaw, p = .9, d = 21.5, s = Math.sign(Math.cos(yaw)) || 1;
+    const seat = new T.Vector3(Math.sin(yaw) * Math.cos(p), Math.sin(p), -Math.cos(yaw) * Math.cos(p)).multiplyScalar(d);
+    const path = new T.CatmullRomCurve3([new T.Vector3(120, 62, -250 * s), new T.Vector3(70, 36, -120 * s), new T.Vector3(22, 22, -46 * s), seat.clone()], false, 'centripetal');
+    const look = new T.CatmullRomCurve3([new T.Vector3(0, 9, 10 * s), new T.Vector3(0, 6, 4 * s), new T.Vector3(0, 1, 0), new T.Vector3(0, 0, 0)]);
+    this.yaw = yaw; this.pitch = p; this.dist = d; this.aimX = 0; this.aimY = 0; this.aimZ = 0;
+    this.camOverride = { pos: path.getPoint(0), look: look.getPoint(0), k: 1 };
+    this.camera.position.copy(path.getPoint(0)); this.look.copy(look.getPoint(0));
+    await this.tween(ms, u => {
+      const e = u < .5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2; // ease in and out: a slow start, a long glide, a soft landing
+      if (!this.camOverride) return;
+      this.camOverride.pos.copy(path.getPoint(e)); this.camOverride.look.copy(look.getPoint(e)); this.camOverride.k = 1;
+    });
+    this.camOverride = null;
+  }
   establish(ms = 2600) {
     if (this.reduced) return;
     const p1 = .9, d1 = 21.5;
@@ -1349,18 +1521,36 @@ export class Stage {
     this.resize();
   }
   /** Capture the current view as a small JPEG data URL (codex plates, problem thumbnails). */
-  snapshot(w = 320, h = 180): string {
+  snapshot(w = 320, h = 180, type = 'image/jpeg'): string {
     this.renderer.render(this.scene, this.camera);
     const src = this.renderer.domElement, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const sw = src.width, sh = src.height, k = Math.max(w / sw, h / sh), dw = w / k, dh = h / k;
     cv.getContext('2d')!.drawImage(src, (sw - dw) / 2, (sh - dh) / 2, dw, dh, 0, 0, w, h);
-    try { return cv.toDataURL('image/jpeg', .72); } catch { return ''; }
+    try { return cv.toDataURL(type, type === 'image/webp' ? .8 : .72); } catch { return ''; }
   }
 
   /** Per-frame work of other parts (the record player): return true while something moves. */
   readonly tickers = new Set<(dt: number) => boolean>();
   /** Lets another part (the record player) take pointer events first; return true to consume one. */
   pointerHook: ((type: 'down' | 'move' | 'up', ray: T.Raycaster, e: PointerEvent) => boolean) | null = null;
+  /**
+   * Upload an object's textures and compile its shader programs now, parked out of sight, so its first frame on screen
+   * does not stall for seconds (the record players, the machine hall). Also warms whatever hidden group is passed.
+   */
+  async warm(o: T.Object3D | null, ...hidden: T.Object3D[]) {
+    const parked = new T.Group(); parked.position.set(0, -400, 0);
+    if (o) { parked.add(o); this.scene.add(parked); }
+    const was = hidden.map(h => h.visible); hidden.forEach(h => { h.visible = true; });
+    try { await this.renderer.compileAsync(this.scene, this.camera); } catch { /* compiled on first draw instead */ }
+    const tex = new Set<T.Texture>();
+    for (const root of [o, ...hidden]) root?.traverse(m => {
+      const mesh = m as T.Mesh; if (!mesh.isMesh) return;
+      for (const mt of [mesh.material].flat() as unknown as Record<string, unknown>[]) for (const v of Object.values(mt)) if (v instanceof T.Texture) tex.add(v);
+    });
+    for (const t of tex) this.renderer.initTexture(t);
+    hidden.forEach((h, i) => { h.visible = was[i]; });
+    if (o) { parked.remove(o); this.scene.remove(parked); }
+  }
   private hookRay(e: PointerEvent) {
     const r = this.renderer.domElement.getBoundingClientRect(), ray = new T.Raycaster();
     ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
@@ -1378,6 +1568,8 @@ export class Stage {
     } else { for (const o of this.riding) (o.userData.home as T.Object3D ?? this.scene).attach(o); this.riding = []; }
   }
   /** Show or hide what rides on the platform (it is swapped down in the dark of the shaft). */
+  /** The engraved files and ranks on the frame (꾸미기 can hide them; the lift's own hiding is separate). */
+  showCoords(on: boolean) { for (const c of this.coords.children) c.visible = on; }
   riders(visible: boolean) { for (const o of this.riding) o.visible = visible; }
   /** Drive the platform to a height over `ms`, with a motor's start and a brake's stop; resolves when it locks. */
   liftTo(h: number, ms: number, onStep?: (speed: number) => void): Promise<void> {
@@ -1407,7 +1599,7 @@ export class Stage {
     requestAnimationFrame(t => this.loop(t));
     if (this.paused) { this.last = now; return; }
     const dt = Math.min(60, now - this.last); this.last = now;
-    const facing = Math.cos(this.homeYaw) < 0 ? 'b' : 'w'; if (facing !== this.coordSide) this.coordDraw(facing);
+    const facing = Math.cos(this.homeYaw) < 0 ? 'b' : 'w'; if (facing !== this.coordSide) { this.coordDraw(facing); if (this.chalk) this.chalk.seat = facing; this.wallSeat(facing); }
     this.anims = this.anims.filter(a => a.update(now));
     const physics = this.debris.step(dt), rocking = this.wobble(dt), quaking = this.updateQuake(now), dropping = this.updateDrops(now), crumbling = this.updateDust(now);
     this.worldClock += dt / 1000 * this.worldSpeed;
@@ -1442,7 +1634,8 @@ export class Stage {
     // dust drifts in the lamp light; heat glows and fades
     if (this.dust) { this.dust.rotation.y += dt * .00003; (this.dust.material as T.PointsMaterial).opacity = .45 + .1 * Math.sin(now / 900); }
     // the heat of a stomp leaves the square in about two seconds (it used to wait for the next move, and stayed)
-    if (this.steamFly && this.world === 'lab') { const lifting = this.lift?.h < -.001; this.steamFly.rotation.z -= dt / 1000 * (lifting ? 9 : 1.1); }
+    // (the engine stands outside the lamp's shadow frustum: its motion never needs the shadow map redrawn)
+    if (this.steam && this.world === 'lab') { const lifting = this.lift?.h < -.001; this.steam.update(dt / 1000, lifting ? 7.5 : 1.6); }
     for (const [sq, h] of this.heat) {
       h.level -= dt / 2200;
       if (h.level <= 0) { this.scene.remove(h.mesh); this.heat.delete(sq); continue; }

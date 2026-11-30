@@ -3,8 +3,8 @@
 // which is equivalent to legality for search purposes and much cheaper.
 import { MASS, file, kingSq, legal, make, other, pseudo, rank, ringOf, pliesToCollapse, toFen, type Mode, type Move, type Pos, type Side } from './rules.ts'
 
-export type Level = 1 | 2 | 3
-export const LEVEL_NAME: Record<Level, string> = { 1: '쉬움', 2: '보통', 3: '어려움' }
+export type Level = 1 | 2 | 3 | 4
+export const LEVEL_NAME: Record<Level, string> = { 1: '쉬움', 2: '보통', 3: '어려움', 4: '매우 어려움' }
 const VALUE: Record<string, number> = { p: 1, n: 3, b: 3.2, r: 5, q: 9, k: 0 }
 const WIN = 10000
 
@@ -62,7 +62,7 @@ function search(p: Pos, depth: number, alpha: number, beta: number, mode: Mode):
 
 /** How a player of the machine plays: search depth, noise on its judgement, and how often it slips. */
 export interface Skill { depth: number; noise: number; blunder: number }
-export const LEVEL_SKILL: Record<Level, Skill> = { 1: { depth: 1, noise: 1.2, blunder: 0 }, 2: { depth: 2, noise: .15, blunder: 0 }, 3: { depth: 3, noise: .04, blunder: 0 } }
+export const LEVEL_SKILL: Record<Level, Skill> = { 1: { depth: 1, noise: 1.2, blunder: 0 }, 2: { depth: 2, noise: .15, blunder: 0 }, 3: { depth: 3, noise: .04, blunder: 0 }, 4: { depth: 3, noise: 0, blunder: 0 } }
 /**
  * The ranked automaton's strength for a rating, continuous in every term: it searches deeper (one ply at 1000 and
  * below, two up to 1500, three above), its judgement is less noisy (1.5 pawns of noise at 600, falling by e every
@@ -74,7 +74,95 @@ export function skillFor(rating: number): Skill {
 }
 
 export function choose(p: Pos, mode: Mode, level: Level, random: () => number, history: readonly string[] = []): Move | null {
-  return chooseWith(p, mode, LEVEL_SKILL[level], random, history)
+  if (level === 4) return deep(p, mode, history)
+  return chooseWith(p, mode, LEVEL_SKILL[level] ?? LEVEL_SKILL[2], random, history)
+}
+
+// ── 매우 어려움: the full machine. Iterative deepening under a time budget, a transposition table keyed by position,
+// principal-variation and killer move ordering, and a quiescence search that keeps resolving collisions until the
+// position is quiet (a line cut off in the middle of a capture sequence is the classic horizon blunder). No noise. ──
+const EXACT = 0, LOWER = 1, UPPER = 2
+interface TT { d: number; v: number; f: number; m?: string }
+const key = (m: Move) => m.from + ',' + m.to + (m.promo ?? '')
+/** Seconds the full machine may think per move. */
+export let DEEP_BUDGET = 3.2
+/** what the last deep search reached (for probes) */
+export const deepStats = { depth: 0, nodes: 0 }
+export function setDeepBudget(s: number) { DEEP_BUDGET = s }
+export function deep(p: Pos, mode: Mode, history: readonly string[] = [], budget = DEEP_BUDGET, maxDepth = 12): Move | null {
+  const root = legal(p, mode)
+  if (!root.length) return null
+  if (root.length === 1) return root[0]
+  const tt = new Map<string, TT>(), killers: string[][] = [], t0 = Date.now(), stop = () => Date.now() - t0 > budget * 1000
+  let aborted = false, nodes = 0
+  const fen = (q: Pos) => toFen(q, false)
+  const sorted = (q: Pos, ms: Move[], ply: number, pv?: string) => {
+    const k = killers[ply] ?? []
+    const sc = (m: Move) => { const id = key(m); return id === pv ? 1e6 : (m.flag === 'c' ? 1000 + 10 * VALUE[q.board[m.to]?.kind ?? 'p'] - VALUE[m.kind] : 0) + (m.promo === 'q' ? 900 : 0) + (k.includes(id) ? 500 : 0) }
+    return ms.map(m => [sc(m), m] as const).sort((a, b) => b[0] - a[0]).map(x => x[1])
+  }
+  const quiet = (q: Pos, alpha: number, beta: number, qd: number): number => {
+    const me = q.turn, stand = evaluate(q, me, mode)
+    if (stand >= beta) return stand
+    if (stand > alpha) alpha = stand
+    if (qd === 0) return stand
+    const caps = sorted(q, pseudo(q, mode).filter(m => m.flag === 'c' && !(m.promo && m.promo !== 'q')), 0)
+    for (const m of caps) {
+      const r = make(q, m, mode); nodes++
+      if (kingSq(r.pos, me) < 0) continue
+      const v = kingSq(r.pos, other(me)) < 0 ? WIN : -quiet(r.pos, -beta, -alpha, qd - 1)
+      if (v >= beta) return v
+      if (v > alpha) alpha = v
+    }
+    return alpha
+  }
+  const search2 = (q: Pos, depth: number, alpha: number, beta: number, ply: number): number => {
+    if ((++nodes & 63) === 0 && stop()) { aborted = true; return 0 }
+    if (depth <= 0) return quiet(q, alpha, beta, 4)
+    const h = fen(q), e = tt.get(h), a0 = alpha
+    if (e && e.d >= depth) {
+      if (e.f === EXACT) return e.v
+      if (e.f === LOWER && e.v >= beta) return e.v
+      if (e.f === UPPER && e.v <= alpha) return e.v
+    }
+    const me = q.turn
+    const ms = sorted(q, pseudo(q, mode).filter(m => !(mode === 'clash' && m.flag === 'c' && m.promo && m.promo !== 'q')), ply, e?.m)
+    let best = -Infinity, bestM: string | undefined, any = false
+    for (const m of ms) {
+      const r = make(q, m, mode)
+      if (kingSq(r.pos, me) < 0) continue
+      any = true
+      const v = kingSq(r.pos, other(me)) < 0 ? WIN + depth : -search2(r.pos, depth - 1, -beta, -alpha, ply + 1)
+      if (aborted) return 0
+      if (v > best) { best = v; bestM = key(m) }
+      if (v > alpha) alpha = v
+      if (alpha >= beta) {
+        if (m.flag !== 'c') { const k = killers[ply] ??= []; if (!k.includes(key(m))) { k.unshift(key(m)); k.length = Math.min(k.length, 2) } }
+        break
+      }
+    }
+    if (!any) best = -WIN / 2
+    tt.set(h, { d: depth, v: best, f: best <= a0 ? UPPER : best >= beta ? LOWER : EXACT, m: bestM })
+    return best
+  }
+  let best = sorted(p, root, 0)[0], pv: string | undefined
+  for (let d = 1; d <= maxDepth; d++) {
+    let bestV = -Infinity, cand: Move | null = null, alpha = -Infinity
+    for (const m of sorted(p, root, 0, pv)) {
+      const r = make(p, m, mode)
+      let v = kingSq(r.pos, other(p.turn)) < 0 ? WIN + 50 : -search2(r.pos, d - 1, -Infinity, -alpha, 1)
+      if (aborted) break
+      const seen = history.filter(x => x === fen(r.pos)).length
+      if (seen && v > -0.5) v -= 0.6 * seen
+      if (r.pos.half > 60 && v > 1) v -= (r.pos.half - 60) * 0.02
+      if (v > bestV) { bestV = v; cand = m }
+      if (v > alpha) alpha = v
+    }
+    if (cand && (!aborted || d === 1 || bestV > -Infinity)) { best = cand; pv = key(cand); deepStats.depth = d }
+    if (aborted || bestV >= WIN) break
+  }
+  deepStats.nodes = nodes
+  return best
 }
 export function chooseWith(p: Pos, mode: Mode, skill: Skill, random: () => number, history: readonly string[] = []): Move | null {
   const ms = legal(p, mode)

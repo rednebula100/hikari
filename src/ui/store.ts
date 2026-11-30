@@ -16,8 +16,8 @@ function json<T>(k: string, fallback: T): T { try { const v = get(k); return v ?
 export const store = { get, set, del(k: string) { try { localStorage.removeItem('shou:' + k) } catch { /* */ } } }
 
 // ── settings ─────────────────────────────────────────────────────────────
-export interface Settings { quality: Quality; fps: boolean; muted: boolean; volume: number; music: number; aim: boolean; intro: 'always' | 'first' }
-const DEFAULTS: Settings = { quality: 'auto', fps: false, muted: false, volume: .8, music: .6, aim: true, intro: 'always' }
+export interface Settings { quality: Quality; fps: boolean; muted: boolean; volume: number; music: number; aim: boolean; intro: 'always' | 'first'; coords: boolean }
+const DEFAULTS: Settings = { quality: 'auto', fps: false, muted: false, volume: .8, music: .6, aim: true, intro: 'always', coords: true }
 export function loadSettings(): Settings {
   const s = json<Settings>('v1:settings', DEFAULTS)
   // carry over v0.4 keys
