@@ -6,7 +6,7 @@ import { TIME_CONTROLS } from './clock.ts'
 import { DEV_RANKED, playerFrom, type Player } from './firebase.ts'
 import { BOT_AFTER_MS, makeBot } from './bot.ts'
 
-export const VERSION = '1.5.0'
+export const VERSION = '1.6.0'
 
 /** Allowed rating gap after waiting `ms` (both players must be inside each other's window). */
 export const window_ = (ms: number) => (ms >= 45_000 ? Infinity : 150 + 75 * Math.floor(ms / 5_000))

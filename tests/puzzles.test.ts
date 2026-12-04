@@ -1,67 +1,29 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fromFen, make, toFen } from '../src/engine/rules.ts'
-import { playTarget, solveTarget, mated, defend, findMove, mateIn1, mateIn2Keys, targetMoves, targetStep, achieved, addTally, emptyTally, uci, type Puzzle, type Goal } from '../src/content/puzzle.ts'
+import { fromFen, make, legal } from '../src/engine/rules.ts'
+import { mated, defend, findMove, mateIn1, mateIn2Keys, type Puzzle } from '../src/content/puzzle.ts'
+import { solve, shape, effort } from '../src/content/hardness.ts'
 import BOOK from '../src/content/puzzles.json' with { type: 'json' }
-import { legal } from '../src/engine/rules.ts'
 
-const book = BOOK as Puzzle[]
+type P = Puzzle & { effort: number; effortB: number; cell: string }
+const book = BOOK as P[]
+/** select.ts: each star doubles the expected effort of the model person */
+const BANDS = [.6, 1.2, 2.5, 5, 10, 20, 40, 80, 160, Infinity]
 
-test('the book has 100 problems, ten per tier, in order, each with its own name', () => {
-  assert.equal(book.length, 100)
-  for (let t = 1; t <= 10; t++) assert.equal(book.filter(p => p.tier === t).length, 10)
+test('the book: numbered in order, ten tiers, every problem named, names unique', () => {
   book.forEach((p, i) => assert.equal(p.id, i + 1))
+  for (let t = 1; t <= 10; t++) assert.ok(book.filter(p => p.tier === t).length >= 1, '★' + t + ' has problems')
+  assert.ok(book.length >= 90, 'about a hundred problems')
   const names = book.map(p => p.name)
-  assert.ok(names.every(n => typeof n === 'string' && n.length > 0), 'every problem is named')
-  assert.equal(new Set(names).size, names.length, 'names are unique')
+  assert.ok(names.every(n => typeof n === 'string' && n.length > 0)); assert.equal(new Set(names).size, names.length)
 })
 
-test('sound: every target problem has exactly one solution and nothing shorter works', () => {
+test('sound: every target problem has exactly one solution, nothing shorter, and every move of it is needed in its order', () => {
   for (const p of book.filter(p => p.goal.type !== 'mate')) {
-    const r = playTarget(p.fen, p.goal, p.solution)
-    assert.ok(r.legal && r.ok, `No. ${p.id} stored solution fails`)
-    const s = solveTarget(p.fen, p.depth, p.goal)
-    assert.equal(s.solutions, 1, `No. ${p.id} has ${s.solutions} solutions (a cook)`)
-    assert.equal(s.total, p.total, `No. ${p.id} total`)
-    assert.ok(!s.shorter, `No. ${p.id} has a shorter solution`)
-  }
-})
-
-/** Plausible tries: first moves other than the key that touch the goal (their collision line runs through a target,
- *  or they move or take one; any black piece for a drop goal). Decoys that only make some move happen do not count. */
-function tries(fen: string, depth: number, g: Goal): number {
-  const start = fromFen(fen)
-  const s = solveTarget(fen, depth, g)
-  if (s.solutions !== 1) return -1
-  const key = s.solution![0]
-  const ids = g.type === 'target' ? new Set(g.squares.map(q => start.board[q]!.id)) : null
-  const isT = (id: string) => (ids ? ids.has(id) : id.startsWith('b'))
-  return new Set(targetMoves(start).filter(m => {
-    if (uci(m) === key) return false
-    const o = targetStep(start, m).out
-    return o.removed.some(x => isT(x.id)) || (!!o.stomp && isT(o.stomp.victim.id)) || !!o.shock?.some(x => isT(x.id)) || (!!o.clash && [...o.clash.moved.keys()].some(isT))
-  }).map(uci)).size
-}
-
-/** What the solution does: contacts in its collisions and pieces it removes (the idea a piece can be needed for). */
-function signature(fen: string, g: Goal, sol: string[]) {
-  const r = playTarget(fen, g, sol)
-  return r.outs.map(o => (o.clash?.sim.contacts.length ?? 0) + ':' + o.removed.length + ':' + (o.shock?.length ?? 0) + ':' + (o.stomp ? 1 : 0)).join('|')
-}
-
-test('economy: no target problem carries a piece it does not need (removing any changes the solution, its idea, or a try)', () => {
-  for (const p of book.filter(p => p.goal.type !== 'mate')) {
-    const start = fromFen(p.fen), base = tries(p.fen, p.depth, p.goal)
-    const keep = new Set(p.goal.type === 'target' ? p.goal.squares : [])
-    start.board.forEach((x, sq) => {
-      if (!x || keep.has(sq)) return
-      const b = start.board.slice(); b[sq] = null
-      if (!b.some(y => y?.side === 'b') || !b.some(y => y?.side === 'w')) return
-      const fen = toFen({ ...start, board: b })
-      const s = solveTarget(fen, p.depth, p.goal)
-      const same = s.solutions === 1 && !s.shorter && s.solution!.join() === p.solution.join()
-      assert.ok(!same || tries(fen, p.depth, p.goal) < base || signature(fen, p.goal, p.solution) !== signature(p.fen, p.goal, p.solution), `No. ${p.id}: the piece on ${sq} is not needed`)
-    })
+    const t = solve(p.fen, p.depth, p.goal)
+    assert.equal(t.solutions.length, 1, `No. ${p.id} solutions`); assert.equal(t.shorter, false, `No. ${p.id} shorter`)
+    assert.equal(t.solutions[0].join(' '), p.solution.join(' '), `No. ${p.id} stored solution`)
+    if (p.depth > 1) { const sh = shape(p.fen, p.goal, p.solution); assert.ok(sh.allNeeded && sh.ordered, `No. ${p.id} interlocked`) }
   }
 })
 
@@ -74,19 +36,26 @@ test('mate problems: one key, and it mates against the engine defence', () => {
     assert.equal(mateIn2Keys(fromFen(p.fen), 2).keys.length, 1, `No. ${p.id} mate-in-2 keys`)
     pos = make(pos, key, 'clash').pos
     assert.ok(!mated(pos), `No. ${p.id} mates in 1`)
-    const b = defend(pos)!
-    pos = make(pos, b, 'clash').pos
+    pos = make(pos, defend(pos)!, 'clash').pos
     assert.ok(mateIn1(pos).length > 0, `No. ${p.id} defence escapes`)
   }
 })
 
-test('Newton problems really are Newton traps', () => {
-  for (const p of book.filter(p => (p as { theme?: string }).theme === 'newton')) assert.ok(p.newton, `No. ${p.id}`)
+test('the stars are absolute: each problem sits in the effort band of its tier, and the measurement reproduces', () => {
+  for (const p of book) assert.ok(p.effort < BANDS[p.tier - 1] && (p.tier === 1 || p.effort >= BANDS[p.tier - 2]), `No. ${p.id} effort ${p.effort} outside ★${p.tier}`)
+  // re-measure a sample exactly as select.ts did (two crowds of 96 model people, seeds 11 and 29, the seals in force)
+  for (const p of book.filter(p => p.goal.type !== 'mate').filter((_, i) => i % 9 === 0)) {
+    const seen = { preview: !p.seals.includes('盲'), declare: p.seals.includes('宣') }
+    const e = (effort(p.fen, p.depth, p.goal, seen, 96, 11).mean + effort(p.fen, p.depth, p.goal, seen, 96, 29).mean) / 2
+    assert.ok(Math.abs(e - p.effort) < .02 + p.effort * .001, `No. ${p.id} re-measured ${e} vs ${p.effort}`)
+  }
 })
 
-test('the stars follow measured difficulty: from ★2 on, no tier is easier than the one before', () => {
-  const d = (t: number) => book.filter(p => p.tier === t).map(p => (p as { difficulty?: number }).difficulty ?? 0)
-  for (let t = 3; t <= 10; t++) assert.ok(Math.min(...d(t)) >= Math.max(...d(t - 1)) - 1e-9, `★${t} overlaps ★${t - 1}`)
+test('variety: deeper problems use more than one piece, and no tier above ★3 is all one mechanic', () => {
+  const deep = book.filter(p => p.goal.type !== 'mate' && p.depth >= 2)
+  assert.ok(deep.filter(p => shape(p.fen, p.goal, p.solution).pieces >= 2).length >= deep.length * .3, 'two or more pieces at work in at least 30% of multi-move problems')
+  assert.ok(book.some(p => p.depth === 3), 'three-move problems exist')
+  for (let t = 4; t <= 10; t++) { const ps = book.filter(p => p.tier === t); if (ps.length >= 4) assert.ok(new Set(ps.map(p => p.cell.split('/').slice(0, 3).join('/'))).size >= 3, '★' + t + ' varied') }
 })
 
 test('declared bishop routes match the engine: every straight and cushion route of a lone bishop on an empty board', async () => {
@@ -98,7 +67,6 @@ test('declared bishop routes match the engine: every straight and cushion route 
     const engine = new Set(pseudo(p, 'clash').map(m => m.to + '@' + (m.via ?? '-')))
     const mine = new Set<string>()
     for (let to = 0; to < 64; to++) if (to !== from) for (const d of declRoutes(from, to, 'b')) mine.add(d.to + '@' + (d.via ?? '-'))
-    // the engine prefers the straight line: a cushion to a square the bishop also reaches directly is not offered
     for (const k of engine) assert.ok(mine.has(k), name(from) + ' engine route ' + k + ' missing')
     for (const k of mine) if (!engine.has(k)) { const to = Number(k.split('@')[0]); assert.ok(engine.has(to + '@-'), name(from) + ' extra route ' + k) }
   }

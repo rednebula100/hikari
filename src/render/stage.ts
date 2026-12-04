@@ -6,7 +6,9 @@ import { loadPhone, loadSteam, type SteamEngine } from './props';
 import { loadSet, type ChessSet } from './assets';
 import { Chalk } from './chalk';
 import { Debris } from './physics';
-import { latheSet, tableMaterial, boardTheme, tuned, applySpec, specOf, type Look, type Part, type MatSpec } from './looks';
+import { latheSet, tableMaterial, boardTheme, tuned, applySpec, specOf, liveStep, type Look, type Part, type MatSpec } from './looks';
+import { skinOf, type Skin } from './skins';
+import { Showcase } from './showcase';
 import { buildWorld, type Built, type WorldId } from './worlds';
 import { C, gamma } from '../engine/collide';
 import { MASS, cheb, file, rank, ringOf, type Outcome, type Pos, type Piece, type Kind, type Side } from '../engine/rules';
@@ -122,8 +124,9 @@ export class Stage {
     for (const o of list) o.visible = false;
     if (after) await after.catch(() => {});
     let t = performance.now() + delay;
+    const kind = this.skin.entrance
     this.drops = list.map(o => {
-      const y1 = o.position.y, y0 = y1 + 9 + Math.random() * 6, d = { o, y1, y0, t0: t, mass: MASS[o.userData.kind as Kind] ?? 3 };
+      const y1 = o.position.y, y0 = kind === 'drop' || kind === 'ignite' ? y1 + 9 + Math.random() * 6 : y1, d = { o, y1, y0, t0: t, mass: MASS[o.userData.kind as Kind] ?? 3 };
       o.position.y = y0;
       // irregular rhythm: bursts and short pauses, like hail on a tin roof
       t += Math.random() < .2 ? 160 + Math.random() * 180 : 25 + Math.random() * 70;
@@ -133,14 +136,19 @@ export class Stage {
   }
   private updateDrops(now: number) {
     if (!this.drops.length) return false;
-    const fall = 520;
+    const kind = this.skin.entrance, fall = kind === 'condense' ? 760 : kind === 'rise' ? 640 : kind === 'shimmer' ? 560 : 520;
     this.drops = this.drops.filter(d => {
       if (now < d.t0) return true;
-      d.o.visible = true;
+      if (!d.o.visible) { d.o.visible = true; if (kind === 'condense' || kind === 'shimmer') this.arrival(d.o, kind); if (kind === 'rise') this.puddle(d.o, fall); }
       const k = Math.min(1, (now - d.t0) / fall);
-      d.o.position.y = d.y0 - (d.y0 - d.y1) * k * k;
+      if (kind === 'condense') { const e = 1 - Math.pow(1 - k, 3); d.o.scale.setScalar(Math.max(.001, e)); d.o.rotation.y = (1 - e) * 2.2 }       // gathered out of the dust
+      else if (kind === 'rise') { const e = k < 1 ? 1 + Math.sin(k * Math.PI * 1.5) * (1 - k) * .25 : 1; d.o.scale.set(1, Math.max(.001, k * e), 1) } // drawn up out of a puddle
+      else if (kind === 'shimmer') { const e = Math.min(1, k * 1.4); d.o.scale.setScalar(.92 + .08 * e); d.o.position.y = d.y1 + (1 - e) * .35 }
+      else d.o.position.y = d.y0 - (d.y0 - d.y1) * k * k;
       if (k < 1) return true;
+      d.o.scale.setScalar(1); d.o.rotation.y = 0;
       d.o.position.y = d.y1; this.sound.thud(d.mass, 3 + d.mass * .25);
+      if (kind === 'ignite') this.arrival(d.o, 'ignite');
       this.shadowDirty = true;
       return false;
     });
@@ -165,22 +173,7 @@ export class Stage {
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     g.setAttribute('seed', new T.Float32BufferAttribute(seed, 4));
     const white = obj.userData.side === 'w', ang = Math.random() * Math.PI * 2;
-    const mat = new T.ShaderMaterial({
-      transparent: true, depthWrite: false,
-      uniforms: { t: { value: 0 }, px: { value: this.renderer.getPixelRatio() }, col: { value: new T.Color(white ? 0xe4d9c2 : 0x3a322c) }, wind: { value: new T.Vector3(Math.cos(ang), 0, Math.sin(ang)) } },
-      vertexShader: `uniform float t; uniform float px; uniform vec3 wind; attribute vec4 seed; varying float a;
-        void main(){
-          float lt = max(0., t - seed.y * .9 - seed.x * .08);           // the top crumbles first
-          vec3 drift = wind * (1.2 + seed.z * 1.6) * lt * lt * 1.4 + vec3(0., (.5 + seed.w) * lt * 1.1, 0.)
-                     + vec3(sin(seed.x * 40. + lt * 6.), 0., cos(seed.z * 40. + lt * 5.)) * .12 * lt;
-          vec4 mv = modelViewMatrix * vec4(position + drift, 1.);
-          a = lt > 0. ? (1. - smoothstep(.15, 1.7, lt)) : 0.;
-          gl_PointSize = (1. + seed.w * 1.6) * (42. / -mv.z) * px;
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: `uniform vec3 col; varying float a;
-        void main(){ vec2 c = gl_PointCoord - .5; float r = dot(c, c); if (r > .25) discard; gl_FragColor = vec4(col, a * (1. - r * 3.2) * .9); }`,
-    });
+    const mat = this.dustMaterial(white, ang);
     const pts = new T.Points(g, mat); pts.frustumCulled = false; this.scene.add(pts);
     // the solid piece is cut away from the top as the dust leaves it
     const plane = new T.Plane(new T.Vector3(0, -1, 0), y0 + .01);
@@ -189,6 +182,85 @@ export class Stage {
     this.dusts.push({ pts, obj, plane, y0, y1, t0: performance.now() });
     this.sound.whoosh();
   }
+  private dustMaterial(white: boolean, ang: number) {
+    const d = this.skin.dust
+    return new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: d.glow ? T.AdditiveBlending : T.NormalBlending,
+      uniforms: { t: { value: 0 }, px: { value: this.renderer.getPixelRatio() }, col: { value: new T.Color(white ? d.w : d.b) }, wind: { value: new T.Vector3(Math.cos(ang), 0, Math.sin(ang)) }, mode: { value: d.mode } },
+      vertexShader: `uniform float t; uniform float px; uniform vec3 wind; uniform float mode; attribute vec4 seed; varying float a;
+        void main(){
+          float lt = max(0., t - seed.y * .9 - seed.x * .08);           // the top crumbles first
+          vec3 drift = wind * (1.2 + seed.z * 1.6) * lt * lt * 1.4 + vec3(0., (.5 + seed.w) * lt * 1.1, 0.)
+                     + vec3(sin(seed.x * 40. + lt * 6.), 0., cos(seed.z * 40. + lt * 5.)) * .12 * lt;
+          if (abs(mode - 1.) < .5) drift = vec3(sin(seed.x * 30. + lt * 3.), 0., cos(seed.z * 30. + lt * 3.)) * .25 * lt + vec3(0., (1.2 + seed.w * 2.2) * lt, 0.);   // embers rise
+          if (abs(mode - 2.) < .5) drift = vec3((seed.x - .5) * .6, -2.2 * lt * lt, (seed.z - .5) * .6) * lt + vec3(0., .25 * lt, 0.);                           // droplets fall
+          if (abs(mode - 3.) < .5) { float an = seed.x * 6.28 + lt * (2. + seed.z * 2.); drift = vec3(cos(an), 0., sin(an)) * (.3 + lt * .8) + vec3(0., (.8 + seed.w) * lt * 1.3, 0.); } // stardust spirals
+          vec4 mv = modelViewMatrix * vec4(position + drift, 1.);
+          a = lt > 0. ? (1. - smoothstep(.15, 1.7, lt)) : 0.;
+          gl_PointSize = (1. + seed.w * 1.6) * (42. / -mv.z) * px;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `uniform vec3 col; varying float a;
+        void main(){ vec2 c = gl_PointCoord - .5; float r = dot(c, c); if (r > .25) discard; gl_FragColor = vec4(col, a * (1. - r * 3.2) * .9); }`,
+    });
+  }
+  /**
+   * A piece arriving with its set's own effect: stardust that gathers into it (condense), a ring of mother-of-pearl
+   * light (shimmer), or sparks thrown up where it lands (ignite). Particles from the piece's own surface.
+   */
+  private arrival(obj: T.Object3D, kind: 'condense' | 'shimmer' | 'ignite') {
+    if (this.reduced) return
+    obj.updateMatrixWorld(true)
+    const meshes: T.Mesh[] = []; obj.traverse(m => { if ((m as T.Mesh).isMesh) meshes.push(m as T.Mesh) })
+    const N = kind === 'condense' ? 700 : 260, pos: number[] = [], seed: number[] = [], p = new T.Vector3()
+    const sc = obj.scale.clone(); obj.scale.setScalar(1); obj.updateMatrixWorld(true)
+    for (const m of meshes) { let sm: MeshSurfaceSampler; try { sm = new MeshSurfaceSampler(m).build() } catch { continue } for (let i = 0; i < N / meshes.length; i++) { sm.sample(p); p.applyMatrix4(m.matrixWorld); pos.push(p.x, p.y, p.z); seed.push(Math.random(), Math.random(), Math.random(), Math.random()) } }
+    obj.scale.copy(sc); obj.updateMatrixWorld(true)
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('seed', new T.Float32BufferAttribute(seed, 4))
+    const col = new T.Color(obj.userData.side === 'w' ? this.skin.dust.w : this.skin.dust.b)
+    const mat = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      uniforms: { t: { value: 0 }, px: { value: this.renderer.getPixelRatio() }, col: { value: col }, mode: { value: kind === 'condense' ? 0 : kind === 'shimmer' ? 1 : 2 }, c: { value: obj.position.clone() } },
+      vertexShader: `uniform float t; uniform float px; uniform float mode; uniform vec3 c; attribute vec4 seed; varying float a;
+        void main(){
+          vec3 p = position, out3 = normalize(vec3(seed.x - .5, seed.y * .6, seed.z - .5) + 1e-3);
+          if (mode < .5) { float k = clamp(t / .75, 0., 1.); float e = 1. - pow(1. - k, 3.); float an = (1. - e) * (3. + seed.w * 4.); vec3 off = out3 * (1. - e) * (1.6 + seed.w * 1.6); off.xz = mat2(cos(an), -sin(an), sin(an), cos(an)) * off.xz; p += off; a = (1. - smoothstep(.75, 1.1, t)) * .9; }
+          else if (mode < 1.5) { vec3 r = p - c; r.y = 0.; p = c + vec3(r.x, 0., r.z) * (1. + t * 3.) + vec3(0., position.y - c.y, 0.) * .05; a = 1. - smoothstep(.1, .7, t); }
+          else { p += vec3(seed.x - .5, 1.2 + seed.y * 1.4, seed.z - .5) * t + vec3(0., -2.4 * t * t, 0.); a = 1. - smoothstep(.2, .8, t); }
+          vec4 mv = modelViewMatrix * vec4(p, 1.); gl_PointSize = (1.2 + seed.w * 1.4) * (40. / -mv.z) * px; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform vec3 col; varying float a; void main(){ vec2 q = gl_PointCoord - .5; float r = dot(q, q); if (r > .25) discard; gl_FragColor = vec4(col, a * (1. - r * 3.2)); }` })
+    const pts = new T.Points(g, mat); pts.frustumCulled = false; this.scene.add(pts)
+    const t0 = performance.now(), life = kind === 'condense' ? 1150 : 900
+    this.anims.push({ update: now => { const k = (now - t0) / 1000; mat.uniforms.t.value = k; if (now - t0 < life) return true; this.scene.remove(pts); g.dispose(); mat.dispose(); return false } })
+  }
+  /** A mercury piece is drawn up out of a little pool of itself, which shrinks as the piece rises. */
+  private puddle(obj: T.Object3D, ms: number) {
+    if (this.reduced) return
+    const m = new T.Mesh(new T.CircleGeometry(.38, 40), new T.MeshPhysicalMaterial({ color: obj.userData.side === 'w' ? 0xe3e6ea : 0x2c3036, metalness: 1, roughness: .04, clearcoat: 1, polygonOffset: true, polygonOffsetFactor: -2 }))
+    m.rotation.x = -Math.PI / 2; m.position.set(obj.position.x, this.surface + .004, obj.position.z); this.scene.add(m)
+    const t0 = performance.now()
+    this.anims.push({ update: now => { const k = (now - t0) / ms; m.scale.setScalar(Math.max(.01, k < .3 ? .5 + k / .3 * .7 : 1.2 * (1 - (k - .3) / .7))); if (k < 1) return true; this.scene.remove(m); m.geometry.dispose(); (m.material as T.Material).dispose(); return false } })
+  }
+  /** The walls take the board's own form: slate (the original), a curtain of light, ice, or a gear wheel. */
+  private wallSkin(kind: 'slate' | 'light' | 'ice' | 'gear') {
+    for (const w of this.wallSegs) {
+      const body = w.wall.children[0] as T.Mesh, cap = w.wall.children[1] as T.Mesh, straps = w.wall.children.slice(2) as T.Mesh[]
+      const clip = (body.material as T.Material).clippingPlanes
+      body.userData.slate ??= body.material; body.userData.slateGeo ??= body.geometry
+      const H = w.wall.userData.H as number
+      let m: T.Material = body.userData.slate as T.Material, geo: T.BufferGeometry = body.userData.slateGeo as T.BufferGeometry
+      if (kind === 'light') m = new T.MeshBasicMaterial({ color: 0xffd38a, transparent: true, opacity: .55, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false, side: T.DoubleSide, clippingPlanes: clip })
+      if (kind === 'ice') m = new T.MeshPhysicalMaterial({ color: 0xd8f2ff, roughness: .06, transmission: .7, thickness: .3, ior: 1.31, clearcoat: 1, clippingPlanes: clip })
+      if (kind === 'gear') {
+        const sh = new T.Shape(), R = H * .62, r = H * .5, teeth = 14
+        for (let i = 0; i <= teeth * 2; i++) { const a = i / (teeth * 2) * Math.PI * 2, rr = i % 2 ? r : R; i ? sh.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : sh.moveTo(Math.cos(a) * rr, Math.sin(a) * rr) }
+        const hole = new T.Path(); hole.absarc(0, 0, H * .16, 0, Math.PI * 2, true); sh.holes.push(hole)
+        geo = new T.ExtrudeGeometry(sh, { depth: .1, bevelEnabled: true, bevelSize: .01, bevelThickness: .01, bevelSegments: 1 }); geo.translate(0, 0, -.05)
+        m = new T.MeshStandardMaterial({ color: 0xb08a4a, metalness: .95, roughness: .3, clippingPlanes: clip })
+      }
+      body.material = m; body.geometry = geo; body.userData.spin = kind === 'gear'
+      cap.visible = kind === 'slate' || kind === 'ice'; for (const x of straps) x.visible = kind === 'slate'
+    }
+  }
   /** Every piece, on the board or lying where it fell, crumbles to dust where it stands. */
   crumbleAll() {
     if (this.reduced) { for (const [id, o] of [...this.pieces]) { this.scene.remove(o); this.pieces.delete(id); } this.debris.clear(); return; }
@@ -196,9 +268,13 @@ export class Stage {
     for (const o of this.debris.objects()) this.dissolve(o);
   }
   private updateDust(now: number) {
-    if (this.debris.ready && !this.reduced && !this.flickMode) { // the title's flicking game keeps its pieces
-      const inside = (x: number, y: number, z: number) => Math.abs(x) < 4.2 && Math.abs(z) < 4.2 && y > this.surface - .4;
-      for (const o of this.debris.settled(now, inside, 650)) this.dissolve(o);
+    if (this.debris.ready && !this.reduced && !this.flickMode) {
+      // a chess game: a captured piece that comes to rest on the board crumbles. A 알까기 game: the pieces on the board
+      // are the game itself (they rest there between shots); only one that came to rest off the board is dead
+      const onBoard = (x: number, y: number, z: number) => Math.abs(x) < 4.05 && Math.abs(z) < 4.05 && y > this.surface - .3;
+      const inside = this.flickGame ? (x: number, y: number, z: number) => !onBoard(x, y, z) && y > this.surface - 3
+        : (x: number, y: number, z: number) => Math.abs(x) < 4.2 && Math.abs(z) < 4.2 && y > this.surface - .4;
+      for (const o of this.debris.settled(now, inside, this.flickGame ? 2600 : 650)) this.dissolve(o); // (a 알까기 shot is judged first)
     }
     if (!this.dusts.length) return false;
     this.dusts = this.dusts.filter(d => {
@@ -346,6 +422,7 @@ export class Stage {
         const k = Math.min(1, u * 1.08), e = 1 - (1 - k) ** 2.4, step = Math.floor(e * 9);
         if (step !== tooth) { tooth = step; this.sound.gearTick(.08); }
         s.wall.position.y = -H / 2 - .06 + (H + .06) * (e + .02 * Math.sin(u * Math.PI) - .004 * Math.sin(e * Math.PI * 18));
+        if ((s.wall.children[0] as T.Mesh).userData.spin) s.wall.children[0].rotation.z = e * Math.PI * 2;
       });
       s.wall.position.y = H / 2; this.sound.bolts(); this.shadowDirty = true;
     };
@@ -534,11 +611,16 @@ export class Stage {
     }).catch(e => console.warn('phone', e));
     // the mill engine: a giant at the far end of the table, its working side (crank, rod, crosshead) towards the players.
     // Its flywheel runs in a pit in the floor, as in a real engine house; it idles, and drives hard while the lift runs.
+    // its own lamp, warm and high, finding the brass from the front (no shadows: the board's lamp keeps those). It
+    // exists from the start, dark until the engine stands: a light added later changes the light count and every
+    // material would be compiled again
+    const engineLamp = new T.SpotLight(0xffb070, 0, 40, .5, .8, 1.4); engineLamp.position.set(12, 14, -6); engineLamp.target.position.set(18.5, 2, 3);
+    this.lab.add(engineLamp, engineLamp.target);
     void loadSteam().then(engine => {
       const obj = engine.obj, rig = new T.Group();
       obj.scale.setScalar(.42); obj.rotation.set(Math.PI, 0, 0); // the CAD file stands upside down
       // beside the table, outside the lift's ring and clear of the blackboard, its working side turned to White's seat
-      rig.add(obj); rig.rotation.y = Math.atan2(18.5, 16); rig.updateMatrixWorld(true);
+      rig.add(obj); rig.rotation.y = Math.atan2(18.5, 16) + Math.PI; rig.updateMatrixWorld(true); // turned so the working side (crank, rod, crosshead) is what the players see
       // stand it on its foot plane: the face of the base plate it was bolted to (model z = −9.1, the model's up is −z).
       // What reached below that plate (the flywheel's rim, the lower valve chests) goes down into pits in the floor.
       const FOOT = -9.1, all = new T.Box3().setFromObject(obj), mid = all.getCenter(new T.Vector3());
@@ -549,10 +631,9 @@ export class Stage {
         const pit = new T.Mesh(new T.BoxGeometry(x1 - x0, .02, y1 - y0), pitMat);
         pit.position.set((x0 + x1) / 2, FOOT - .015, -(y0 + y1) / 2); pit.receiveShadow = true; obj.add(pit); // glTF: y = model z, z = −model y
       }
-      // its own lamp: warm and high, finding the brass from the front (no shadows: the board's lamp keeps those)
-      const lamp = new T.SpotLight(0xffb070, 110, 40, .5, .8, 1.4), c = new T.Box3().setFromObject(obj).getCenter(new T.Vector3());
-      lamp.position.set(c.x - 7, 14, c.z - 9); lamp.target.position.copy(c);
-      this.lab.add(rig, lamp, lamp.target); this.steam = engine; this.shadowDirty = true;
+      const c = new T.Box3().setFromObject(obj).getCenter(new T.Vector3());
+      engineLamp.position.set(c.x - 7, 14, c.z - 9); engineLamp.target.position.copy(c); engineLamp.intensity = 110;
+      this.lab.add(rig); this.steam = engine; this.shadowDirty = true;
     }).catch(e => console.warn('steam', e));
     // brass rulers along the cliff edges (they ride the platform with the board)
     const brass = new T.MeshStandardMaterial({ color: 0xb08a4a, metalness: .95, roughness: .28 });
@@ -614,7 +695,7 @@ export class Stage {
     if (bump) this.wallSegs.forEach((w, i) => { if (w.up > 0) void this.lowerWall(i, true); });
     this.setWalls(pos.walls);
     if (this.chalk) this.chalk.avoid = pos.board.flatMap((p, s) => p ? [[X(s), Z(s)] as [number, number]] : []);
-    if (bump) { this.setTargets([]); for (const h of this.heat.values()) this.scene.remove(h.mesh); this.heat.clear(); this.epoch++; this.railLight(false, []); this.camOverride = null; this.debris.clear(); this.debris.max = 14; }
+    if (bump) { this.flickGame = false; this.setTargets([]); for (const h of this.heat.values()) this.scene.remove(h.mesh); this.heat.clear(); this.epoch++; this.railLight(false, []); this.camOverride = null; this.debris.clear(); this.debris.max = 14; }
     const live = new Set<string>();
     pos.board.forEach((p, s) => {
       if (!p) return;
@@ -933,8 +1014,20 @@ export class Stage {
     return m;
   }
   /** 꾸미기: piece set, table finish, board theme and per-part overrides. Call sync() afterwards to rebuild the pieces. */
+  /** the display case of the shop and of 꾸미기 (drawn over the scene into the cells of its grid) */
+  showcase: Showcase | null = null;
+  openShowcase() { if (!this.showcase && this.set) this.showcase = new Showcase(this.renderer, this.scene.environment, this.set); return this.showcase; }
+  /** A legendary board shows its wall: one segment winds up, holds and goes back (the shop's preview). */
+  demoWall(seg = 3) {
+    const had = this.wallHp.slice(), shown = this.walls.visible
+    this.walls.visible = true; this.wallHp[seg] = 2
+    void this.raiseWall(seg).then(() => window.setTimeout(() => { void this.lowerWall(seg).then(() => { this.wallHp = had.length ? had : this.wallHp; this.walls.visible = shown }) }, 1400))
+  }
+  /** what the chosen set and board do (entrance, dust, sparks, walls): see skins.ts */
+  skin: Skin = skinOf({ pieces: 'abg', board: 'marble', table: 'walnut' });
   setLook(look: Look) {
     if (!this.set) return;
+    this.skin = skinOf(look); this.wallSkin(this.skin.wall);
     for (const byBase of this.tunedMats.values()) for (const m of byBase.values()) m.dispose();
     this.tunedMats.clear(); this.custom = { ...(look.custom ?? {}) };
     const king = new T.Box3().setFromObject(this.set.make('k', 'w')), kh = king.max.y - king.min.y;
@@ -953,6 +1046,7 @@ export class Stage {
     const theme = boardTheme(look.board), cl = this.custom.light, cd = this.custom.dark, cf = this.custom.frame;
     const original = (this.qTiles[0]?.userData.boardMat ?? (this.qTiles[0]?.material as T.Material[] | undefined)?.[2]) as T.MeshStandardMaterial | undefined;
     this.themed = !!theme || !!cl || !!cd || !!cf;
+    if (theme) { this.fitTile(theme.light); this.fitTile(theme.dark); }
     const lightBase = theme ? theme.light : original, darkBase = theme ? theme.dark : original;
     const L = cl && lightBase ? this.tuneMat('light', lightBase, cl) : lightBase, D = cd && darkBase ? this.tuneMat('dark', darkBase, cd) : darkBase;
     this.qTiles.forEach((m, i) => {
@@ -972,6 +1066,20 @@ export class Stage {
       });
     }
     this.shadowDirty = true;
+  }
+  /** The tiles' top faces share one board-wide UV map (each square is a 1/26 slice of it). A theme's textures are drawn
+   *  for one square, so they repeat once per square: repeat = 1 / span, offset so that a square starts a period. */
+  private fitTile(mat: T.Material) {
+    const g = this.qTiles[0]?.geometry, uv = g?.attributes.uv, top = g?.groups.find(x => x.materialIndex === 2);
+    if (!g || !uv || !top) return;
+    let u0 = Infinity, v0 = Infinity, u1 = -Infinity;
+    for (let k = top.start; k < top.start + top.count; k++) { const i = g.index ? g.index.getX(k) : k; u0 = Math.min(u0, uv.getX(i)); v0 = Math.min(v0, uv.getY(i)); u1 = Math.max(u1, uv.getX(i)); }
+    const R = 1 / (u1 - u0), m = mat as T.MeshStandardMaterial;
+    for (const t of [m.map, m.bumpMap, m.roughnessMap, m.normalMap, m.emissiveMap]) {
+      if (!t) continue;
+      const r = R / (t.userData.tiles ?? 1); // an atlas may span several squares
+      t.repeat.set(r, r); t.offset.set(-((u0 * r) % 1), -((v0 * r) % 1)); t.needsUpdate = true;
+    }
   }
   /** The look of one part right now (the editor's starting values). */
   partSpec(part: Part): MatSpec {
@@ -1143,7 +1251,7 @@ export class Stage {
   private cool() { for (const [s, h] of this.heat) { h.level *= .6; if (h.level < .05) { this.scene.remove(h.mesh); this.heat.delete(s); } } }
 
   private flash(p: T.Vector3, power: number) {
-    this.flashLight.position.copy(p); this.flashLight.intensity = power * 6;
+    this.flashLight.position.copy(p); this.flashLight.intensity = power * 6; this.flashLight.color.setHex(this.skin.spark);
     const t0 = performance.now();
     this.anims.push({ update: now => { const k = (now - t0) / 260; this.flashLight.intensity = power * 6 * Math.max(0, 1 - k); return k < 1; } });
   }
@@ -1254,7 +1362,9 @@ export class Stage {
   /** whose pieces may be picked up (null: anyone's, as on the title) */
   flickSide: Side | null = null;
   /** No more chess moves: every piece on the board becomes a resting body. */
-  flickStart() { this.debris.max = 40; this.physicalize(.9); } // a whole set stands close: a hair of room between neighbours
+  /** a 알까기 game is on: the bodies on the board are its pieces, not captured debris */
+  flickGame = false;
+  flickStart() { this.flickGame = true; this.debris.max = 40; this.physicalize(.9); } // a whole set stands close: a hair of room between neighbours
   /** Every body of the flicking game, and whether it is still on the board. */
   flickPieces() {
     return this.debris.objects().filter(o => o.userData.kind).map(o => ({
@@ -1538,10 +1648,15 @@ export class Stage {
    * does not stall for seconds (the record players, the machine hall). Also warms whatever hidden group is passed.
    */
   async warm(o: T.Object3D | null, ...hidden: T.Object3D[]) {
-    const parked = new T.Group(); parked.position.set(0, -400, 0);
+    // parked on the board, inside the lamp's shadow frustum, and drawn only into a small target off screen
+    const parked = new T.Group(); parked.position.set(0, this.surface + .4, 0);
     if (o) { parked.add(o); this.scene.add(parked); }
     const was = hidden.map(h => h.visible); hidden.forEach(h => { h.visible = true; });
     try { await this.renderer.compileAsync(this.scene, this.camera); } catch { /* compiled on first draw instead */ }
+    // compileAsync makes the on-screen programs only. A glass piece on the board makes every frame draw the scene a
+    // second time into a linear target (transmission), and the shadow map needs depth programs: one real draw into a
+    // linear target, shadows on, makes those variants too (they were the stall when the listening room first opened)
+    this.offscreen(parked, ...hidden);
     const tex = new Set<T.Texture>();
     for (const root of [o, ...hidden]) root?.traverse(m => {
       const mesh = m as T.Mesh; if (!mesh.isMesh) return;
@@ -1550,6 +1665,37 @@ export class Stage {
     for (const t of tex) this.renderer.initTexture(t);
     hidden.forEach((h, i) => { h.visible = was[i]; });
     if (o) { parked.remove(o); this.scene.remove(parked); }
+    this.shadowDirty = true;
+  }
+  private warmTarget: T.WebGLRenderTarget | null = null;
+  /** One draw of the scene into a small linear target with the shadow map updated, nothing culled under `roots`. */
+  private offscreen(...roots: T.Object3D[]) {
+    const culled: [T.Object3D, boolean][] = [];
+    for (const r of roots) r.traverse(m => { culled.push([m, m.frustumCulled]); m.frustumCulled = false; });
+    const rt = this.warmTarget ??= new T.WebGLRenderTarget(64, 64, { type: T.HalfFloatType });
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.shadowMap.needsUpdate = true;
+    try { this.renderer.setRenderTarget(rt); this.renderer.render(this.scene, this.camera); } finally { this.renderer.setRenderTarget(prev); }
+    for (const [m, c] of culled) m.frustumCulled = c;
+  }
+  /**
+   * The crumble's programs, made before they are needed: each kind of piece in both colours with its material cut by a
+   * clipping plane, and the dust itself. (Opening the listening room crumbles the whole set at once.)
+   */
+  prewarmEffects() {
+    if (!this.set) return;
+    const g = new T.Group(); g.position.set(0, this.surface, 0);
+    const plane = new T.Plane(new T.Vector3(0, -1, 0), this.surface + 1);
+    this.renderer.localClippingEnabled = true;
+    const made: T.Material[] = [];
+    for (const side of ['w', 'b'] as Side[]) for (const k of ['k', 'q', 'r', 'b', 'n', 'p'] as Kind[]) {
+      const o = this.set.make(k, side);
+      o.traverse(m => { const mm = m as T.Mesh; if (mm.isMesh) { const c = (mm.material as T.Material).clone(); c.clippingPlanes = [plane]; made.push(c); mm.material = c; mm.castShadow = false; } });
+      g.add(o);
+    }
+    const dust = new T.Points(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([0, 0, 0], 3)).setAttribute('seed', new T.Float32BufferAttribute([0, 0, 0, 0], 4)), this.dustMaterial(true, 0));
+    g.add(dust); this.scene.add(g);
+    try { this.offscreen(g); } finally { this.scene.remove(g); for (const m of made) m.dispose(); dust.geometry.dispose(); (dust.material as T.Material).dispose(); }
   }
   private hookRay(e: PointerEvent) {
     const r = this.renderer.domElement.getBoundingClientRect(), ray = new T.Raycaster();
@@ -1603,6 +1749,7 @@ export class Stage {
     this.anims = this.anims.filter(a => a.update(now));
     const physics = this.debris.step(dt), rocking = this.wobble(dt), quaking = this.updateQuake(now), dropping = this.updateDrops(now), crumbling = this.updateDust(now);
     this.worldClock += dt / 1000 * this.worldSpeed;
+    liveStep(now / 1000);
     if (this.world !== 'lab') this.worlds.get(this.world)?.update(this.worldClock, this.renderer);
     if (physics || rocking || quaking || dropping) this.shadowDirty = true;
     // camera: player seat with slow breathing, or the collision rail
@@ -1654,7 +1801,7 @@ export class Stage {
     for (const f of this.tickers) ticking = f(dt / 1000) || ticking;
     if (ticking) this.shadowDirty = true;
     const moving = this.heat.size > 0 || ticking || this.anims.length > 0 || physics || rocking || quaking || dropping || crumbling || sp || this.camOverride !== null || this.chalk?.busy || u !== goal
-      || this.camera.position.distanceToSquared(seat) > 1e-4 || now - this.lastInput < 1500;
+      || this.camera.position.distanceToSquared(seat) > 1e-4 || now - this.lastInput < 1500 || !!this.showcase?.active;
     this.frame++;
     if (this.shadowDirty || this.anims.length) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; }
     if (!moving && this.settled && this.frame % 2) return;
@@ -1662,6 +1809,7 @@ export class Stage {
     const t0 = performance.now();
     const W = this.world !== 'lab' ? this.worlds.get(this.world) : undefined;
     if (W?.render) W.render(this.renderer, this.scene, this.camera); else this.renderer.render(this.scene, this.camera);
+    this.showcase?.render(dt / 1000);
     this.govern(now, performance.now() - t0, moving);
   }
 

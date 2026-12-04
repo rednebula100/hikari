@@ -47,6 +47,8 @@ export function sealsFor(tier: number, depth: number, mate: boolean): Seal[] {
 }
 
 export const uci = (m: Move) => name(m.from) + name(m.to) + (m.promo ?? '')
+/** A move exactly: a bishop's cushion shot names the rim square it bends at (e1b4@a5), as declarations do. */
+export const ukey = (m: Move) => uci(m) + (m.via !== undefined ? '@' + name(m.via) : '')
 
 // ── target problems ──────────────────────────────────────────────────────
 /** White's moves in a target problem (no legality beyond movement: there are no kings). */
@@ -136,8 +138,11 @@ export function declRoutes(from: number, to: number, k: Kind): Decl[] {
 }
 
 export function findMove(ms: Move[], u: string): Move | undefined {
-  const from = parse(u.slice(0, 2)), to = parse(u.slice(2, 4)), promo = u[4]
-  return ms.find(m => m.from === from && m.to === to && (!m.promo || m.promo === (promo ?? 'q')))
+  const [head, bend] = u.split('@'), from = parse(head.slice(0, 2)), to = parse(head.slice(2, 4)), promo = head[4]
+  const via = bend ? parse(bend) : undefined
+  // with a bend named, exactly that route; without, the straight move first (old records name no bend)
+  const ok = ms.filter(m => m.from === from && m.to === to && (!m.promo || m.promo === (promo ?? 'q')))
+  return bend ? ok.find(m => m.via === via) : ok.find(m => m.via === undefined) ?? ok[0]
 }
 
 // ── mate problems ────────────────────────────────────────────────────────

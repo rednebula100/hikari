@@ -3,7 +3,8 @@ import { Stage, X, Z, type Quality } from '../render/stage';
 import { sketch } from '../render/aim';
 import { fromFen, toFen, legal, make, status, inCheck, kingSq, pseudo, other, name, parse, START, START_CLASH, file, rank, cheb, MASS, pliesToCollapse, ringOf, type Pos, type Move, type Mode, type Kind, type Side, type Outcome } from '../engine/rules';
 import { choose, rng, LEVEL_NAME, type Level } from '../engine/ai';
-import { EXPERIMENTS } from '../engine/lessons';
+import { CORE, BASIC, type Lesson } from '../engine/lessons';
+import { solve as solveTree } from '../content/hardness';
 import { sightings, belief, intentions, resolve, apply } from '../engine/fog';
 import { gamma, momentum, runSpeed, C } from '../engine/collide';
 import { Sound } from './audio';
@@ -12,7 +13,6 @@ import { gsap, toast, reveal, openPanel, stamp, discovery, scramble, riders } fr
 import { Loader } from './loader';
 import { Cradle } from './cradle';
 import { dial, devPanel, devOn, type DevHooks } from './dev';
-import { SERVER_URL } from '../online/net';
 import { WORLDS, TIER_WORLD, type WorldId } from '../render/worlds';
 import { DEFAULT_LOOK, NAMES, PART_NAMES, FACTORY, type Look, type Part, type MatSpec } from '../render/looks';
 import { colorPicker } from './picker';
@@ -23,18 +23,21 @@ import { sleeveHtml, backHtml, discHtml, labelArt } from './records';
 import { quote, typewrite, iconSvg } from './words';
 import { Ink } from './ink';
 import { INK } from '../render/ink';
-import { roll, WINDOW_ROLL, ENDING_ROLL, type Roll } from './credits';
+import { roll, WINDOW_ROLL, ENDING_ROLL, studioCards, type Roll } from './credits';
 import { feats, FEATS, type FeatId } from './feats';
+import { wallet, PAY } from './wallet';
+import { CATALOG, type Item } from '../content/catalog';
 import { Workshop } from './workshop';
 import { markHtml } from './workshop';
 import { worksApi } from '../online/works';
 import type { Work, WorkDraft } from '../content/works';
 let ink: Ink | null = null;
 import { accountsConfigured, onAccount, account, signInGoogle, signOut as accountSignOut, rename as accountRename, leaderboard, refreshProfile, type Profile } from '../online/account';
+import { SERVER_URL } from '../online/net';
 import { configured as netConfigured, connect as netConnect, disconnect as netDisconnect, onNet, netState, onQueue, queueState, queue, unqueue, serverNow, onMatched, resumable, resume, type MatchEvents, type NetState, type Match, type MatchSync, type Moved, type MatchEnd, type ClockSnap } from '../online/net';
 import { intro } from './intro';
 import { ENTRIES, GROUPS, RARITY, byId, detect, newTally, type GameTally } from '../content/codex';
-import { targetMoves, targetStep, emptyTally, addTally, achieved, findMove, declRoutes, type Decl, mated, defend, uci, type Puzzle, type Seal, type Tally } from '../content/puzzle';
+import { targetMoves, targetStep, emptyTally, addTally, achieved, findMove, declRoutes, type Decl, mated, defend, uci, type Puzzle, type Seal, type Tally, type Goal } from '../content/puzzle';
 import BOOK from '../content/puzzles.json';
 
 const PUZZLES = BOOK as Puzzle[];
@@ -108,6 +111,7 @@ function unlockTrack(no: number) {
   if (heard.has(no)) return;
   heard.add(no); store.set('v1:ost', JSON.stringify([...heard]));
   const t = OST.find(x => x.no === no); if (t) toast('새 음반을 얻었습니다. ' + String(no).padStart(2, '0') + '  ' + t.title, 3600);
+  if (OST.every(x => heard.has(x.no))) earn('records');
 }
 let resultTrack = 0, crisis = false, ending = false, riding = false;
 function desiredTrack(): number {
@@ -150,9 +154,20 @@ let history: string[] = [];
 let busy = false, selected = -1, aimOn = settings.aim, moveNo = 0;
 let board: string[] = [];
 let random = rng(1);
-let exp = 0, expPhase: 'controls' | 'predict' | 'do' | 'explain' = 'predict', guess = -1;
-// v1.4 rewrote the problem book: records keyed by problem number would point at other problems, so they start over
-if (store.get('v1:bookver') !== '1.4') { store.del('v1:book'); store.set('v1:bookver', '1.4'); }
+let exp = 0, expPhase: 'ask' | 'do' | 'explain' = 'do';
+// A rewritten problem book: records keyed by problem number would point at other problems, so they start over. What a
+// player earned in the old book is not lost: it is kept (v1:book-old), paid for in 운동량 (20 p a solved problem), and
+// a player who had finished the old ★5 keeps the workshop open (feats are granted after the modules below load).
+const BOOK_VERSION = '1.6';
+const legacy = (() => {
+  const was = store.get('v1:bookver'); if (was === BOOK_VERSION) return null;
+  let old: Progress = {}; try { old = JSON.parse(store.get('v1:book') || '{}'); } catch { /* */ }
+  store.set('v1:book-old', JSON.stringify(old)); store.del('v1:book'); store.set('v1:bookver', BOOK_VERSION);
+  const solved = Object.values(old).filter(r => r?.solved).length
+  // the old book's ★5 was problems 41..50 (ten a tier)
+  const star5 = Object.entries(old).filter(([id, r]) => Number(id) >= 41 && Number(id) <= 50 && r?.solved).length >= 7
+  return was ? { solved, star5 } : null
+})();
 let book: Progress = loadBook();
 let codex: CodexState = loadCodex();
 let tally: GameTally = newTally();
@@ -187,12 +202,24 @@ function register(id: string, where = '') {
   codex[id] = { t: Date.now(), n: 1, img: stage.set ? stage.snapshot(320, 180) : '', where };
   saveCodex(codex);
   discovery(e.no, e.name, () => sound.found());
+  wallet.add(PAY.codex, '발견 ' + e.name);
   // the bonus track: every phenomenon in the codex witnessed
-  if (ENTRIES.every(x => codex[x.id])) unlockTrack(13);
+  if (ENTRIES.every(x => codex[x.id])) { unlockTrack(13); earn('codex'); }
 }
 function witness(before: Pos, out: Outcome, mover: Side) {
   const where = screen === 'puzzle' && puz ? '문제 ' + pad(puz.id) : screen === 'lesson' ? '실험 노트' : (variant === 'light' ? '光 ' : '대국 ') + moveNo + '수';
   for (const id of detect(before, out, mover, tally)) register(id, where);
+  physicsFeats(before, out, mover);
+}
+function physicsFeats(before: Pos, out: Outcome, mover: Side) {
+  const theirs = out.removed.filter(x => x.side !== mover).length, c = out.clash
+  if (mover === me) {
+    if (c && c.sim.contacts.length >= 3 && theirs) earn('cradle');
+    if (out.move.via !== undefined && c && theirs) earn('cushion');
+    if (out.stomp && theirs >= 2) earn('stompshock');
+    if (c && gamma(c.speed) > 2) earn('gamma');
+    if (out.walls?.some(w => w.hp === 0 && w.p >= 30 && (mover === 'w' ? w.seg >= 8 : w.seg < 8))) earn('breach');
+  } else if (out.walls?.some(w => (me === 'w' ? w.seg < 8 : w.seg >= 8)) && c && [...c.moved.keys()].some(id => before.board.find(x => x?.id === id)?.kind === 'k' && before.board.find(x => x?.id === id)?.side === me) && !out.removed.some(x => x.kind === 'k')) earn('saved');
 }
 
 // ── worlds: the lamp goes out, the board is somewhere else, the camera looks up and then down ──
@@ -256,12 +283,18 @@ async function boot() {
   // everything heavy is made ready behind the loader: both record players and the machine hall (no stall later)
   loader.set(.97); await Promise.all([warmDeck('a'), warmDeck('b')]); loader.set(.99);
   await stage.warm(null, stage.lift.hall).catch(() => {});
+  try { stage.prewarmEffects(); } catch { /* compiled on first use instead */ }
   await document.fonts?.ready;
   await loader.finish();
   await new Promise<void>(r => gsap.to(loader.el, { opacity: 0, duration: .35, ease: 'power2.in', onComplete: () => r() }));
   stage.sync(pos);
   title(false);
   tryResume();
+  if (legacy && (legacy.solved || legacy.star5)) window.setTimeout(() => {
+    if (legacy.solved) { wallet.add(legacy.solved * 20, '옛 문제집 ' + legacy.solved + '문제'); earn('legacy'); }
+    if (legacy.star5) earn('star5');
+    toast('문제집이 새로 쓰였습니다. 옛 문제집에서 푼 ' + legacy.solved + '문제는 ' + (legacy.solved * 20) + ' p로 바뀌었습니다' + (legacy.star5 ? '. 문제 공방은 그대로 열려 있습니다' : ''), 7000);
+  }, 6000);
 }
 
 // ── title sequence: switch, flicker, Newton's cradle ────────────────────
@@ -323,15 +356,17 @@ function showTitleMenu(instant: boolean) {
     + row('t-shelf', '06', '청음실', heard.size + ' / ' + OST.length + ' 음반')
     + row('t-online', '07', '온라인', netConfigured() ? '랭킹전 / 순위표' : '서버 미설정')
     + row('t-set', '08', '설정', '')
-    + row('t-games', '09', '다른 게임', '강화대전')
+    + row('t-shop', '09', '상점', wallet.balance.toLocaleString() + ' p')
+    + row('t-games', '10', '다른 게임', '강화대전')
     + '</div></div>'
-    + '<div class="foot l"><span class="lbl">Red Nebula / v1.5</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
+    + '<div class="foot l"><span class="lbl">Red Nebula / v1.6</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
   $('t-start').onclick = () => { sound.unlock(); if (tutorialDone()) matchSetup(); else { toast('처음이시군요. 실험 노트부터 시작합니다'); controls(); } };
   $('t-book').onclick = () => { sound.unlock(); openBook(); };
   $('t-codex').onclick = () => { sound.unlock(); openCodex(); };
   $('t-tut').onclick = () => { sound.unlock(); controls(); };
   $('t-set').onclick = () => openSettings(() => showTitleMenu(true));
   $('t-games').onclick = () => otherGames();
+  $('t-shop').onclick = () => { sound.tick(); openShop(); };
   $('t-look').onclick = openLook;
   $('t-online').onclick = () => { sound.unlock(); openOnline(); };
   $('t-shelf').onclick = () => { sound.unlock(); openShelf(); };
@@ -388,7 +423,7 @@ function wireRows(root: HTMLElement) {
 function earn(id: FeatId) {
   if (!feats.earn(id)) return;
   const f = FEATS.find(x => x.id === id)!;
-  const tell = () => { sound.stamp(); toast('업적 달성. ' + f.name + ': ' + f.desc, 5200); };
+  const tell = () => { sound.stamp(); toast('업적 달성. ' + f.name + ': ' + f.desc + (f.reward ? '  +' + f.reward + ' p' : ''), 5200); };
   if (ending) { const t = window.setInterval(() => { if (!ending) { clearInterval(t); tell(); } }, 1000); } else tell();
 }
 let creditRoll: Roll | null = null;
@@ -412,7 +447,7 @@ function credits() {
     + '<div class="acts">' + (store.get('v1:ending') === '1' ? '<button class="btn" id="c-end">엔딩 다시 보기</button>' : '') + '<button class="btn" id="c-back">돌아가기 <span class="k">Esc</span></button></div></div></div>';
   openPanel($('screen').firstElementChild!);
   creditRoll?.stop();
-  creditRoll = roll($('c-roll'), WINDOW_ROLL, { kind: 'window', pxPerSec: 34, onSpin: () => { sound.unlock(); sound.whoosh(); }, onBurn: () => sound.stamp(), onFeat: () => earn('alchemist') });
+  creditRoll = roll($('c-roll'), WINDOW_ROLL, { kind: 'window', pxPerSec: 34 });
   $('c-back').onclick = back;
   document.getElementById('c-end')?.addEventListener('click', () => { creditRoll?.stop(); creditRoll = null; sound.unlock(); void playEnding(); });
 }
@@ -455,7 +490,8 @@ function resetBoard(fen: string) {
 }
 function matchSetup(anim = true) {
   $('screen').className = 'dim';
-  $('screen').innerHTML = '<div class="panel dlg"><div class="ph"><span class="lbl">대국</span></div><div class="pb">'
+  const custom = variant !== 'clash' || level !== 2 || !wallsOn; // the defaults: 衝, 보통, walls
+  $('screen').innerHTML = '<div class="panel dlg"><div class="ph"><span class="lbl">대국</span>' + (custom ? '<button class="ph-quiet" id="g-reset" data-tip="衝, 성벽, 보통">기본값으로</button>' : '') + '</div><div class="pb">'
     + '<h2>대국 조건</h2><p class="sub">백을 잡고 AI와 둡니다.</p>'
     + '<div class="set" style="width:auto;margin-top:12px"><div class="line"><span class="lbl">규칙</span>' + segVariant() + '</div>'
     + (variant === 'clash' || variant === 'light' ? '<div class="line"><span class="lbl">성벽</span>' + segWalls() + '</div>' : '')
@@ -464,6 +500,7 @@ function matchSetup(anim = true) {
   if (anim) openPanel($('screen').firstElementChild!); wireRows($('screen'));
   wireSegs(() => matchSetup(false));
   $('g-go').onclick = newGame; $('g-back').onclick = () => showTitleMenu(true);
+  document.getElementById('g-reset')?.addEventListener('click', () => { variant = 'clash'; mode = 'clash'; level = 2; wallsOn = true; store.set('variant', variant); store.set('level', '2'); store.set('walls', '1'); sound.tick(); matchSetup(false); });
   $('g-go').focus();
 }
 function segVariant() { return '<div class="seg">' + (['clash', 'light', 'classic', 'flick'] as Variant[]).map(x => '<button data-m="' + x + '" class="' + (x === variant ? 'on' : '') + '">' + VARIANT_NAME[x] + '</button>').join('') + '</div>'; }
@@ -523,6 +560,7 @@ function newGame() {
 
 function targetsOf(from: number): Move[] {
   if (screen === 'puzzle' && puz) return (puz.goal.type === 'mate' ? legal(pos, mode) : targetMoves(pos, mode)).filter(m => m.from === from);
+  if (screen === 'lesson' && frozen()) return targetMoves(pos, 'clash').filter(m => m.from === from);
   return (variant === 'light' && screen === 'play' ? intentions(pos) : legal(pos, mode)).filter(m => m.from === from);
 }
 /** Persistent chalk marks: targets of a problem, declared moves. */
@@ -534,11 +572,13 @@ function drawMarks() {
     const d = parseDecl(u), pts = declPts(d), mid = pts.length === 3 ? pts[1] : [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2] as [number, number];
     c.route(pts, { color: INK.plan, dur: 0, alpha: .9, head: .22 });
     c.text('①②③'[i], [mid[0] + .3, mid[1]], { size: .42, color: INK.plan, dur: 0 });
+    // where the declared piece will stand: the next declaration may start from here (a dashed ring, as a plan)
+    if (i === pz.declared.length - 1 || !pz.declared.slice(i + 1).some(v => parseDecl(v).from === d.to)) c.circle([X(d.to), Z(d.to)], .45, { color: INK.plan, dash: .09, dur: 0, alpha: .85 });
   });
   if (pz.from >= 0) {
     c.circle([X(pz.from), Z(pz.from)], .44, { color: INK.plan, dur: 0 });
     // how this piece moves: every square it could reach on an empty board (later moves are planned blind, so blockers are not shown)
-    const k = pos.board[pz.from]?.kind;
+    const k = declBoard()[pz.from]?.kind;
     if (k && !declRoute) for (const t of declTargets(pz.from, k)) c.circle([X(t), Z(t)], .1, { color: INK.plan, dur: 0, alpha: .55 });
   }
   if (declRoute) {
@@ -649,37 +689,33 @@ function preview(m: Move) {
     const s = puz.seals;
     if (s.includes('盲') || puz.goal.type === 'mate') return quiet();
     sketch(stage.chalk, pos, m, 'clash', { half: s.includes('半'), classical: s.includes('速') });
-  } else sketch(stage.chalk, pos, m, mode, { newton: screen === 'lesson' && EXPERIMENTS[exp].newton });
+  } else if (screen === 'lesson' && lessonBlind()) return quiet();
+  else sketch(stage.chalk, pos, m, mode);
 }
 async function onSquare(sq: number, button: number) {
   if (variant === 'flick' && screen === 'play') return; // pieces are flicked, not moved
   sound.unlock();
   if (pyramid) { togglePyramid(false); return; }
-  if (screen === 'lesson' && expPhase === 'controls') { if (button === 2) checkCtl('cancel'); else if (pos.board[sq]?.side === 'w') checkCtl('select'); }
   if (screen === 'workshop') { if (document.querySelector('#screen.bench')) workshop.click(sq, button); return; }
   if (screen === 'puzzle' && puz && declaring()) return declareClick(sq, button);
   if (busy || (screen !== 'play' && screen !== 'lesson' && screen !== 'puzzle') || pos.turn !== me) return;
   if (screen === 'lesson' && expPhase !== 'do') return;
-  if (button === 2 || sq < 0) { selected = -1; pending = null; drawSelection(); if (screen === 'lesson') hint(); return; }
+  if (button === 2 || sq < 0) { selected = -1; pending = null; drawSelection(); if (screen === 'lesson') showHints(); return; }
   const own = pos.board[sq];
-  if (own?.side === me && sq !== selected && !(pending && pending.to === sq)) { selected = sq; pending = null; sound.tick(); drawSelection(); if (screen === 'lesson') { tourSeen(own.kind); hint(); } return; }
+  if (own?.side === me && sq !== selected && !(pending && pending.to === sq)) { selected = sq; pending = null; sound.tick(); drawSelection(); if (screen === 'lesson') { tourSeen(own.kind); showHints(); } return; }
   if (selected < 0) return;
   // two routes on offer: a click on the other route's bend switches to it
   if (pending && routes.length > 1) { const alt = routes.find(r => r !== pending && r.via === sq); if (alt) { pickRoute(alt); return; } }
   const ms = targetsOf(selected).filter(m => m.to === sq);
-  if (!ms.length) { selected = -1; pending = null; drawSelection(); if (screen === 'lesson') hint(); return; }
-  if (screen === 'lesson') {
-    const e = EXPERIMENTS[exp], want = lessonWant();
-    if (e.kind === 'tour') { toast('이번에는 기물을 하나씩 눌러 보기만 하세요'); return; }
-    if (e.id !== 'move' && (name(selected) !== want[0] || name(sq) !== want[1])) { toast('이번 실험은 분필로 표시된 수로 해 보세요'); return; }
-  }
+  if (!ms.length) { selected = -1; pending = null; drawSelection(); if (screen === 'lesson') showHints(); return; }
+  if (screen === 'lesson' && lesson().goal.type === 'tour') { toast('이번에는 기물을 하나씩 눌러 보기만 하세요'); return; }
   // first click on a target: show what will happen; second click: do it
   if (!pending || pending.to !== sq || pending.from !== selected) {
     const opts = ms.filter(m => !m.promo || m.promo === 'q');
     routes = opts.length > 1 ? opts : [];
     pending = opts[0] ?? ms[0];
     sound.chalk(120); preview(pending); drawRoutes();
-    if (screen === 'lesson' && !hintedConfirm) { hintedConfirm = true; toast('한 번 더 누르면 둡니다'); }
+    if (screen === 'lesson' && !hintedConfirm) { hintedConfirm = true; toast('한 번 더 누르면 둡니다', 2400); }
     return;
   }
   const chosen = pending; pending = null; routes = [];
@@ -687,6 +723,7 @@ async function onSquare(sq: number, button: number) {
   const m = chosen.promo ? await promotion(ms.filter(x => x.promo)) : chosen;
   if (!m) return;
   if (screen === 'puzzle') return puzzleMove(m);
+  if (screen === 'lesson') return lessonMove(m);
   await commit(m);
 }
 let hintedConfirm = false;
@@ -730,7 +767,6 @@ async function commit(m: Move) {
   if (match && screen === 'play') return onlineCommit(m);
   if (variant === 'light' && screen === 'play') return lightTurn(m);
   await play(m);
-  if (screen === 'lesson') { busy = false; return lessonMoved(); }
   if (await finished()) return;
   await aiTurn();
 }
@@ -853,6 +889,7 @@ async function flickResolve(shooter: Side) {
     const loser: Side = wGone && bGone ? shooter : wGone ? 'w' : 'b';
     screen = 'over'; moveNo = Math.ceil(flickTurnNo / 2);
     setStatus(loser === 'b' ? '백이 이겼습니다' : '흑이 이겼습니다', false, '彈 / 대국 종료');
+    if (loser === 'b') { earn('flick'); wallet.add(PAY.win[level] ?? 15, '彈 승리'); }
     resultPanel(loser === 'b', false, '彈 / ' + (loser === 'b' ? '흑 킹이 판 밖으로 나갔습니다' : '백 킹이 판 밖으로 나갔습니다') + (wGone && bGone ? '. 자기 킹까지 떨어뜨린 쪽이 집니다' : ''));
     return;
   }
@@ -931,9 +968,20 @@ async function finished(): Promise<boolean> {
   if (st.reason === 'checkmate' && mode === 'clash') await finale();
   else await wait(600);
   const win = st.result === '1-0', draw = st.result === '1/2-1/2';
+  if (win && screen === 'over') gameWon(st.reason);
   const why = { checkmate: '체크메이트', stalemate: mode === 'clash' ? '궁지 (둘 곳이 모두 낭떠러지)' : '스테일메이트', fifty: '50수 규칙', repetition: '3회 반복', material: '기물 부족', collapse: '붕괴 (킹이 무너진 고리와 함께 떨어짐)' }[st.reason];
   resultPanel(win, draw, why);
   return true;
+}
+/** A game against the AI is won: what it pays and what it proves. */
+function gameWon(reason: string) {
+  wallet.add(PAY.win[level] ?? 15, '승리 (' + LEVEL_NAME[level] + ')');
+  for (let l = 1; l <= level; l++) earn('win' + l);
+  if (variant === 'light') earn('light');
+  if (reason === 'stalemate' && mode === 'clash') earn('cornered');
+  if ((pos.fallen ?? 0) >= 3) earn('lastring');
+  if (!outs.some(o => o?.removed.some(x => x.side === me))) earn('flawless');
+  if (stage.world === 'lab' && stage.moody) earn('dark');
 }
 /** The mating blow is actually played: the king goes over the cliff, the lamp dies. */
 async function finale() {
@@ -951,99 +999,144 @@ async function finale() {
 }
 
 // ── tutorial: 0. controls, then 실험 노트 (predict → observe → explain) ───
-const ctl = { select: false, rotate: false, zoom: false, cancel: false };
-function checkCtl(k: keyof typeof ctl) {
-  if (screen !== 'lesson' || expPhase !== 'controls' || ctl[k]) return;
-  ctl[k] = true; sound.tick(); note();
-  if (Object.values(ctl).every(Boolean)) setTimeout(() => { if (expPhase === 'controls') experiment(0); }, 900);
+// ── 실험 노트 (v1.6): experiments with goals. Any move that reaches the goal is right; the law is written after it
+// is found; hints come one by one after failed tries; some first tries are made without the aiming chalk. ──
+let lessonTries = 0, lessonDone = false, lessonToken = 0, lessonTally = emptyTally() as Tally, lessonStart = fromFen(START), lessonMoves = 0;
+const toured = new Set<Kind>();
+const notesDone = (): Set<string> => { try { return new Set(JSON.parse(store.get('v1:notes') || '[]')); } catch { return new Set(); } };
+/** who is reading: a beginner gets the chess chapter first; a chess player goes straight to 衝 */
+const chessReader = () => store.get('v1:chess') as 'new' | 'knows' | null;
+/** the notebook's order: (chess for beginners), the core, and three problems from the book as the last page */
+function playlist(): Lesson[] {
+  const exam = [2, 3, 4].map(t => PUZZLES.find(p => p.tier === t && p.goal.type !== 'mate' && !p.seals.length)).filter(Boolean).map((p, i) => ({
+    id: 'exam' + i, part: 'exam' as const, title: '졸업 문제 ' + (i + 1), fen: p!.fen, depth: p!.depth, goal: p!.goal, task: goalText(p!), law: i === 2 ? '실험 노트를 마쳤습니다. 이제 실전에서, 그리고 당구 문제집에서 만나요.' : '맞았습니다.', hints: ['고리를 눌러 결과를 미리 보세요.', '한 수로 안 되면, 무엇이 길을 막는지 보세요.'],
+  }));
+  // everyone starts with a collision; a beginner meets the chess pages woven in after it, each just before it is needed
+  if (chessReader() !== 'new') return [...CORE, ...exam];
+  const by = (id: string) => [...CORE, ...BASIC].find(l => l.id === id)!;
+  return [by('first'), by('tour'), ...CORE.slice(1, 7), by('promote'), by('castle'), by('enpassant'), ...CORE.slice(7), ...exam];
 }
-{
-  const cv = $('stage'); let down: { x: number; y: number } | null = null;
-  cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
-  cv.addEventListener('pointermove', e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 30) checkCtl('rotate'); });
-  window.addEventListener('pointerup', () => { down = null; });
-  cv.addEventListener('wheel', () => checkCtl('zoom'), { passive: true });
-  cv.addEventListener('contextmenu', () => checkCtl('cancel'));
-}
+const lesson = () => playlist()[exp] ?? playlist()[0];
+const frozen = () => { const g = lesson().goal.type; return g === 'target' || g === 'drop'; };
+/** the first try of a blind experiment: no outcome is chalked, the hand predicts */
+const lessonBlind = () => !!lesson().blind && lessonTries === 0;
 function controls() {
-  experiment(0, true);
+  if (!chessReader()) { askChess(); return; }
+  const list = playlist(), done = notesDone(), next = list.findIndex(l => !done.has(l.id));
+  experiment(next < 0 ? 0 : next);
 }
-function experiment(i: number, withControls = false) {
+/** the first page: one question, so the notebook can skip what the reader already knows */
+function askChess() {
+  screen = 'lesson'; expPhase = 'ask'; clearScreen(); $('hud').hidden = false; hudFor('lesson');
+  resetBoard('8/8/8/3p4/8/8/8/3Q4 w - - 0 1');
+  if (stage.world !== 'lab') void goWorld('lab', false);
+  const n = $('note'); n.hidden = false;
+  n.innerHTML = '<div class="ph"><span class="lbl">실험 노트</span></div><div class="pb"><h3>체스를 둘 줄 아시나요?</h3><p>답에 따라 노트의 첫 장이 달라집니다. 나중에 목록에서 언제든 바꿀 수 있습니다.</p><div class="opts">'
+    + '<button class="row" data-c="knows"><span class="n">A</span><span class="t">둘 줄 압니다. 衝만 보여 주세요</span><span class="m"></span></button>'
+    + '<button class="row" data-c="new"><span class="n">B</span><span class="t">처음입니다. 기물의 길부터</span><span class="m"></span></button></div></div>';
+  openPanel(n); wireRows(n); reveal(n);
+  n.querySelectorAll<HTMLButtonElement>('[data-c]').forEach(b => b.onclick = () => { store.set('v1:chess', b.dataset.c!); sound.tick(); experiment(0); });
+}
+function experiment(i: number) {
   pyramid = false; $('btn-pyr').hidden = true; stage.setPyramid(false, 0, new Map());
   if (variantBeforeLesson === undefined) variantBeforeLesson = variant;
   variant = 'clash'; mode = 'clash'; puz = null;
-  screen = 'lesson'; exp = i; guess = -1; scriptStep = 0; toured.clear(); lessonToken++;
-  const e = EXPERIMENTS[i];
-  resetBoard(e.fen);
+  screen = 'lesson'; exp = Math.max(0, Math.min(i, playlist().length - 1)); lessonTries = 0; lessonDone = false; toured.clear(); lessonToken++;
+  expPhase = 'do';
+  const l = lesson();
+  resetLesson();
   clearScreen(); $('hud').hidden = false; hudFor('lesson');
   stage.resetCamera(); stage.aimZ = -3.3; stage.aimX = 0; stage.lampFlicker(true); stage.setLamp(2700); sound.setPitch(0); sound.ambience(true);
   if (stage.world !== 'lab') void goWorld('lab', false);
-  if (withControls) { Object.assign(ctl, { select: false, rotate: false, zoom: false, cancel: false }); expPhase = 'controls'; setStatus('조작', false, '실험 노트 / 00'); note(); openPanel($('note')); return; }
-  setStatus(e.title, false, '실험 노트 / ' + pad(i + 1, 2));
-  if (e.kind === 'legend') { expPhase = 'explain'; note(); openPanel($('note')); drawLegend(); return; }
-  expPhase = e.predict ? 'predict' : 'do';
+  setStatus(l.title, false, '실험 노트 / ' + pad(exp + 1, 2));
   note(); openPanel($('note'));
-  if (expPhase === 'do') startDo();
 }
-/** The observe phase begins: a script's opening move is played for Black, then the hint is chalked. */
-function startDo() {
-  const e = EXPERIMENTS[exp], token = lessonToken;
-  if (e.kind === 'script' && e.script?.first && scriptStep === 0) {
-    busy = true;
-    void (async () => { await wait(700); if (token !== lessonToken) return; await playUci(e.script!.first!); busy = false; if (token === lessonToken) hint(); })();
-    return;
-  }
-  hint();
-}
-let scriptStep = 0, lessonToken = 0;
-const toured = new Set<Kind>();
-/** The move this experiment wants now (a script moves on, step by step). */
-function lessonWant(): [string, string] {
-  const e = EXPERIMENTS[exp];
-  if (e.kind === 'script' && e.script) { const u = e.script.you[scriptStep] ?? e.script.you[e.script.you.length - 1]; return [u.slice(0, 2), u.slice(2, 4)]; }
-  return e.move;
-}
-/** Play a move given as e2e4 (a script's reply), with the full animation. */
-async function playUci(u: string) {
-  const m = legal(pos, mode).find(x => name(x.from) + name(x.to) === u.slice(0, 4) && (!x.promo || x.promo === 'q'));
-  if (m) await play(m);
+/** back to the experiment's position (after a failed try) */
+function resetLesson() {
+  const l = lesson();
+  resetBoard(l.fen); lessonStart = pos; lessonTally = emptyTally(); lessonMoves = 0; busy = false;
+  if (l.goal.type === 'target') stage.setTargets(l.goal.squares);
+  showHints();
 }
 function tourSeen(k: Kind) {
-  const e = EXPERIMENTS[exp];
-  if (e.kind !== 'tour' || expPhase !== 'do' || toured.has(k)) return;
+  const l = lesson();
+  if (l.goal.type !== 'tour' || lessonDone || toured.has(k)) return;
   toured.add(k); note();
-  if (e.tour!.every(x => toured.has(x))) window.setTimeout(() => { if (EXPERIMENTS[exp] === e) explain(); }, 1400);
+  if (l.goal.kinds.every(x => toured.has(x))) window.setTimeout(() => { if (lesson() === l) succeed(); }, 1200);
 }
-async function lessonMoved() {
-  const e = EXPERIMENTS[exp], token = lessonToken;
-  if (e.kind === 'script' && e.script) {
-    const reply = e.script.them[scriptStep], say = e.script.say[scriptStep];
-    scriptStep++;
-    if (scriptStep < e.script.you.length) {
-      busy = true;
-      if (reply) { await wait(800); if (token !== lessonToken) return; await playUci(reply); }
-      busy = false; if (token !== lessonToken) return;
-      scriptSay = say ?? ''; note(); hint();
-      return;
-    }
-  }
-  explain();
+/** a move in the notebook: problem rules for target and drop goals, real rules for the rest; then the goal is judged */
+async function lessonMove(m: Move) {
+  const l = lesson(), token = lessonToken, g = l.goal;
+  busy = true; selected = -1; stage.chalk.erase(200); sound.chalk(160);
+  const before = pos;
+  const r = frozen() ? targetStep(before, m, false, 'clash') : make(before, m, 'clash');
+  await stage.play(before, r.out, r.pos);
+  if (token !== lessonToken) return;
+  pos = r.pos; lessonMoves++; lessonTally = addTally(lessonTally, r.out); witness(before, r.out, 'w');
+  const won = g.type === 'target' || g.type === 'drop' ? achieved(lessonStart, g, lessonTally)
+    : g.type === 'escape' ? kingSq(pos, 'w') >= 0
+    : g.type === 'castle' ? m.flag === 'k' || m.flag === 'q'
+    : g.type === 'promote' ? !!m.promo
+    : g.type === 'enpassant' ? m.flag === 'e' : false;
+  if (won) { succeed(); return; }
+  if (lessonMoves < l.depth && frozen()) { busy = false; drawSelection(); setStatus('한 수 더', false, '실험 노트 / ' + pad(exp + 1, 2)); return; }
+  // a failed try: the board resets, the next hint appears (after the last one the move itself is chalked)
+  lessonTries++; sound.fail();
+  setStatus('아직입니다. 다시 해 보세요', true, '실험 노트 / ' + pad(exp + 1, 2));
+  await wait(1100);
+  if (token !== lessonToken) return;
+  resetLesson(); note();
+  if (lessonTries === 1 && l.blind) toast('이제 분필이 결과를 미리 보여 줍니다', 2600);
 }
-let scriptSay = '';
-const KO_PIECE: Record<Kind, string> = { k: '킹', q: '퀸', r: '룩', b: '비숍', n: '나이트', p: '폰' };
-/** The legend: the queen on d4 is selected (the marks are the game's own), and each kind of mark is labelled in chalk. */
-function drawLegend() {
-  const token = lessonToken;
-  window.setTimeout(() => {
-    if (token !== lessonToken) return;
-    selected = parse('d4'); drawSelection();
-    const c = stage.chalk, lab = (t: string, at: [number, number], color: string = INK.plain) => c.text(t, at, { size: .36, color, delay: 300, alpha: 1 });
-    lab('고른 기물', [X(parse('d4')), Z(parse('d4')) - .8]);
-    for (const [sq, r] of rings) lab(r.color === INK.gain ? '상대가 떨어짐' : r.color === INK.loss ? '내 기물이 떨어짐' : '밀기만', [X(sq), Z(sq) - .85], r.color);
-    lab('천천히 도착', [X(parse('c3')), Z(parse('c3')) - .6]); lab('빨리 도착', [X(parse('a7')), Z(parse('a7')) - .6]);
-    lab('성벽 0 무너짐', [X(parse('a1')) - .2, Z(parse('a1')) - 1.05], '#d2483a'); lab('성벽 1 금 감', [X(parse('f1')), Z(parse('f1')) - 1.05], '#ff9b46');
-    stage.setTargets([parse('h8')]); lab('문제의 표적', [X(parse('h8')), Z(parse('h8')) + .85], '#ff5b46');
-  }, 900);
+function succeed() {
+  const l = lesson(); lessonDone = true; expPhase = 'explain'; busy = false;
+  const d = notesDone(); d.add(l.id); store.set('v1:notes', JSON.stringify([...d]));
+  sound.found(); stage.setTargets([]);
+  if (l.part === 'core' && CORE.every(x => d.has(x.id))) earn('notebook');
+  if (lessonTries === 0 && l.blind) earn('foresight');
+  note();
+}
+/** hints already earned stay on the board: a chalked circle round the piece that matters, then the move itself */
+function showHints() {
+  const l = lesson(); if (!frozen() || lessonTries < 2) return;
+  const t = solveTree(l.fen, l.depth, l.goal as Goal), sol = t.solutions[0]; if (!sol) return;
+  const step = sol[Math.min(lessonMoves, sol.length - 1)], a = parse(step.slice(0, 2)), b = parse(step.slice(2, 4));
+  if (lessonTries >= 2) stage.chalk.circle([X(a), Z(a)], .52, { color: INK.plan, dash: .08, dur: 300, alpha: .9 });
+  if (lessonTries > l.hints.length) stage.chalk.arrow([X(a), Z(a)], [X(b), Z(b)], { color: INK.plan, dash: .14, alpha: .75, dur: 300 });
+}
+function prog() { const done = notesDone(); return '<div class="prog">' + playlist().map((l, i) => '<i class="' + (done.has(l.id) ? 'on' : '') + (i === exp ? ' cur' : '') + '"></i>').join('') + '</div>'; }
+function note() {
+  if (expPhase === 'ask') return;
+  const l = lesson(), n = $('note'), list = playlist(); n.hidden = false;
+  const part = { core: '衝', basic: '체스', exam: '졸업' }[l.part];
+  const head = '<div class="ph"><span class="lbl">실험 노트 / ' + pad(exp + 1, 2) + ' / ' + pad(list.length, 2) + '  ' + part + '</span>' + prog() + '</div><div class="pb">';
+  const hints = l.hints.slice(0, lessonTries).map(h => '<p class="hint">' + h + '</p>').join('') + (lessonTries > l.hints.length ? '<p class="hint">금색 화살표가 한 가지 답입니다.</p>' : '');
+  const tour = l.goal.type === 'tour' ? '<div class="check">' + l.goal.kinds.map(k => '<div class="' + (toured.has(k) ? 'ok' : '') + '"><b>' + (toured.has(k) ? '✓ ' : '') + KO[k] + '</b></div>').join('') + '</div>' : '';
+  const foot = '<div class="acts">' + (lessonDone ? '<button class="btn main" id="n-next">' + (exp === list.length - 1 ? '노트 덮고 실전으로' : '다음') + ' <span class="k">ENTER</span></button><button class="btn" id="n-again">다시</button>' : '<button class="btn" id="n-skipone">건너뛰기</button>')
+    + '<button class="btn" id="n-list">목록</button><button class="skip" id="n-skip">노트 덮기</button></div></div>';
+  if (!lessonDone) n.innerHTML = head + '<h3>' + l.title + '</h3><p class="task">' + l.task + '</p>' + tour + (lessonTries ? '<p class="tries">시도 ' + lessonTries + '</p>' : '') + hints + foot;
+  else n.innerHTML = head + '<h3>' + l.title + '</h3><p class="verdict">' + (lessonTries === 0 ? '한 번에 해냈습니다.' : '해냈습니다.') + '</p><p class="law"><span class="tw">' + l.law + '</span></p>' + foot;
+  n.querySelectorAll<HTMLElement>('.tw').forEach(el => typewrite(el, el.textContent ?? '', { cps: 52, delay: 120, tick: () => sound.key() }));
+  document.getElementById('n-next')?.addEventListener('click', () => { if (exp < list.length - 1) experiment(exp + 1); else graduate(); });
+  document.getElementById('n-again')?.addEventListener('click', () => experiment(exp));
+  document.getElementById('n-skipone')?.addEventListener('click', () => { sound.tick(); if (exp < list.length - 1) experiment(exp + 1); else graduate(); });
+  $('n-list').onclick = () => notebookIndex();
+  $('n-skip').onclick = () => { $('note').hidden = true; stage.setTargets([]); title(true); };
+}
+function graduate() {
+  store.set('tutorial', '1'); $('note').hidden = true; stage.setTargets([]); earn('graduate');
+  newGame(); toast('이제 실전입니다. 흑은 ' + LEVEL_NAME[level] + ' AI입니다');
+}
+/** the notebook's table of contents: jump anywhere, see what is done, change the chess answer, see the board's marks */
+function notebookIndex() {
+  const n = $('note'), list = playlist(), done = notesDone();
+  n.innerHTML = '<div class="ph"><span class="lbl">실험 노트 / 목록</span></div><div class="pb"><div class="nb-list">'
+    + list.map((l, i) => '<button class="nb-item' + (done.has(l.id) ? ' done' : '') + (i === exp ? ' cur' : '') + '" data-i="' + i + '"><span>' + pad(i + 1, 2) + '</span><b>' + l.title + '</b><small>' + { core: '衝', basic: '체스', exam: '졸업' }[l.part] + '</small></button>').join('') + '</div>'
+    + '<div class="acts"><button class="btn sm" id="nb-chess">' + (chessReader() === 'new' ? '체스 장 빼기' : '체스 장 넣기') + '</button><button class="btn sm" id="nb-legend">판 위의 표시</button><button class="btn" id="nb-back">돌아가기</button></div></div>';
+  n.querySelectorAll<HTMLButtonElement>('[data-i]').forEach(b => b.onclick = () => experiment(Number(b.dataset.i)));
+  $('nb-chess').onclick = () => { store.set('v1:chess', chessReader() === 'new' ? 'knows' : 'new'); exp = 0; notebookIndex(); };
+  $('nb-legend').onclick = () => { n.innerHTML = '<div class="ph"><span class="lbl">판 위의 표시</span></div><div class="pb"><ul class="legend">' + LEGEND.map(([k, t, d]) => '<li>' + legendIcon(k) + '<div><b>' + t + '</b><small>' + d + '</small></div></li>').join('') + '</ul><div class="acts"><button class="btn" id="nb-back2">돌아가기</button></div></div>'; $('nb-back2').onclick = () => notebookIndex(); };
+  $('nb-back').onclick = () => note();
 }
 /** A small drawing of each mark for the legend's list (the same colours and shapes the board uses). */
 function legendIcon(k: string) {
@@ -1077,60 +1170,6 @@ const LEGEND: [string, string, string][] = [
   ['wall', '첫 줄 모서리의 숫자', '성벽의 상태. 2 온전, 1 금 감, 0 무너짐'],
   ['plan', '금색 화살표', '실험 노트가 권하는 수, 선언(宣)한 계획'],
 ];
-function prog() { return '<div class="prog">' + EXPERIMENTS.map((_, i) => '<i class="' + (i <= exp && expPhase !== 'controls' ? 'on' : '') + '"></i>').join('') + '</div>'; }
-function note() {
-  const e = EXPERIMENTS[exp], n = $('note'); n.hidden = false;
-  const skip = tutorialDone() || expPhase === 'controls' ? '<button class="skip" id="n-skip">' + (expPhase === 'controls' ? '넘어가기 →' : '노트 덮기') + '</button>' : '';
-  const head = '<div class="ph"><span class="lbl">실험 노트 / ' + (expPhase === 'controls' ? '00 조작' : pad(exp + 1, 2) + ' / ' + pad(EXPERIMENTS.length, 2) + '  ' + e.part) + '</span>' + prog() + '</div><div class="pb">';
-  const ttl = '<h3>' + e.title + '</h3>';
-  if (expPhase === 'controls') {
-    const c = (k: keyof typeof ctl, key: string, t: string) => '<div class="' + (ctl[k] ? 'ok' : '') + '"><b>' + (ctl[k] ? '✓ ' : '') + key + '</b>' + t + '</div>';
-    n.innerHTML = head + '<h3>먼저, 손에 익히기</h3><p>아래 네 가지를 직접 해 보세요. 하나씩 체크됩니다.</p>'
-      + '<div class="check">' + c('select', '클릭', '흰 기물 선택') + c('rotate', '드래그', '시점 회전') + c('zoom', '휠', '확대 / 축소') + c('cancel', '우클릭', '선택 취소') + '</div>'
-      + '<div class="keys"><span class="cap">A</span><span>조준 판서. 결과를 미리 그린다</span>'
-      + '<span class="cap">V</span><span>관람 시점</span><span class="cap">R</span><span>시점 초기화</span><span class="cap">SPACE</span><span>빛 피라미드 (光)</span><span class="cap">⌫</span><span>문제: 처음 배치로</span><span class="cap">ESC</span><span>메뉴 / 선택 취소</span></div>'
-      + '<p style="margin-top:10px">판 위의 표시는 다음 장에서 한눈에 봅니다.</p>'
-      + '<div class="acts">' + skip + '</div></div>';
-  } else if (e.kind === 'legend') {
-    n.innerHTML = head + ttl + '<p><span class="tw">' + e.explain + '</span></p><ul class="legend">'
-      + LEGEND.map(([k, t, d]) => '<li>' + legendIcon(k) + '<div><b>' + t + '</b><small>' + d + '</small></div></li>').join('') + '</ul>'
-      + '<div class="acts"><button class="btn main" id="n-next">다음 실험 <span class="k">ENTER</span></button>' + skip + '</div></div>';
-    $('n-next').onclick = () => experiment(exp + 1);
-  } else if (expPhase === 'predict') {
-    n.innerHTML = head + ttl + '<p><b>예측</b> <span class="tw">' + e.predict!.q + '</span></p><div class="opts">'
-      + e.predict!.options.map((o, i) => '<button class="row" data-o="' + i + '"><span class="n">' + 'ABC'[i] + '</span><span class="t">' + o + '</span><span class="m"></span></button>').join('') + '</div><div class="acts">' + skip + '</div></div>';
-    n.querySelectorAll<HTMLButtonElement>('[data-o]').forEach(b => b.onclick = () => { guess = Number(b.dataset.o); expPhase = 'do'; sound.tick(); note(); startDo(); });
-    wireRows(n); reveal(n);
-  } else if (expPhase === 'do') {
-    const tour = e.kind === 'tour' ? '<div class="check">' + e.tour!.map(k => '<div class="' + (toured.has(k) ? 'ok' : '') + '"><b>' + (toured.has(k) ? '✓ ' : '') + KO_PIECE[k] + '</b></div>').join('') + '</div>' : '';
-    const line = e.kind === 'script' && scriptStep > 0 ? scriptSay : e.task;
-    n.innerHTML = head + ttl + (guess >= 0 ? '<p>내 예측. ' + e.predict!.options[guess] + '</p>' : '') + '<p><b>' + (e.kind === 'script' ? '실전' : '관찰') + '</b> <span class="tw">' + line + '</span></p>' + tour + '<div class="acts">' + skip + '</div></div>';
-  } else {
-    const right = e.predict ? guess === e.predict.answer : true;
-    n.innerHTML = head + ttl + (e.predict ? '<p class="verdict' + (right ? '' : ' miss') + '">' + (right ? '예측 적중.' : '예측과 달랐다. 정답: ' + e.predict.options[e.predict.answer]) + '</p>' : '')
-      + '<p><b>설명</b> <span class="tw">' + e.explain + '</span></p><div class="acts"><button class="btn main" id="n-next">' + (exp === EXPERIMENTS.length - 1 ? '노트 덮고 실전으로' : '다음 실험') + ' <span class="k">ENTER</span></button><button class="btn" id="n-again">다시</button>' + skip + '</div></div>';
-    $('n-next').onclick = () => { if (exp < EXPERIMENTS.length - 1) experiment(exp + 1); else { store.set('tutorial', '1'); $('note').hidden = true; newGame(); toast('이제 실전입니다. 흑은 ' + LEVEL_NAME[level] + ' AI입니다'); } };
-    $('n-again').onclick = () => experiment(exp);
-  }
-  // notebook lines are written out like dialogue (click the line to show it all)
-  n.querySelectorAll<HTMLElement>('.tw').forEach(el => typewrite(el, el.textContent ?? '', { cps: 44, delay: 150, tick: () => sound.key() }));
-  const s = document.getElementById('n-skip');
-  if (s) s.onclick = () => { if (expPhase === 'controls') experiment(0); else { $('note').hidden = true; title(true); } };
-}
-function hint() {
-  const e = EXPERIMENTS[exp];
-  if (e.kind === 'tour' || e.kind === 'legend') return;
-  const [a, b] = lessonWant().map(parse);
-  if (e.via) { const v = parse(e.via); stage.chalk.path([[X(a), Z(a)], [X(v), Z(v)]], { dash: .16, color: INK.cushion, alpha: .7, dur: 200 }); stage.chalk.arrow([X(v), Z(v)], [X(b), Z(b)], { dash: .16, color: INK.cushion, alpha: .7, dur: 200, delay: 180 }); return; }
-  stage.chalk.arrow([X(a), Z(a)], [X(b), Z(b)], { dash: .16, color: INK.plan, alpha: .7, dur: 260 });
-}
-function explain() {
-  expPhase = 'explain'; busy = false;
-  const e = EXPERIMENTS[exp];
-  if (e.id === 'cliff') toast('킹이 가장자리에서 벗어났습니다');
-  note();
-}
-
 // ── 문제 공방 (players' problems: workshop.ts draws the rooms; a work is played here like a book problem) ──
 /** A work being played: the author's clear check (`test`) or a published work; `done(moves)` when solved, null when left. */
 let workPlay: { work: Work | null; draft: WorkDraft; test: boolean; tries: number; done: (moves: string[] | null) => void } | null = null;
@@ -1151,6 +1190,8 @@ const workshop = new Workshop({
   snapshot: () => stage.snapshot(512, 320, 'image/webp'),
   account: () => account(),
   signIn: () => signInGoogle(),
+  feat: id => earn(id),
+  pay: (n, why) => wallet.add(n, why),
 }, () => $('screen'));
 function renderWorkCard() {
   const wp = workPlay!, d = wp.draft, w = wp.work;
@@ -1198,9 +1239,15 @@ async function workSolved() {
 let puz: Puzzle | null = null;
 const pz = { start: fromFen(START), tally: emptyTally() as Tally, moves: [] as string[], declared: [] as string[], from: -1 };
 const rec = (id: number) => (book[id] ??= { tries: 0 });
+/** Anonymous counters for the difficulty model's check against real players (server/src/bookstats.ts): no account, no id. */
+function report(id: number, solved: boolean) { if (!netConfigured()) return; try { void fetch(SERVER_URL + '/book/' + BOOK_VERSION + '/' + id, { method: 'POST', body: solved ? '1' : '0', keepalive: true, headers: { 'Content-Type': 'text/plain' } }).catch(() => {}); } catch { /* */ } }
+/** The workshop is for those who know the problems from the inside: it opens with the ★5 tier (or in developer mode). */
+const workshopOpen = () => feats.has('star5') || tierSolved(5) >= tierNeed(5) || devOn();
 const isTorn = (id: number) => book[id]?.torn === today();
 function tierSolved(t: number) { return PUZZLES.filter(p => p.tier === t && book[p.id]?.solved).length; }
-function tierOpen(t: number) { return t === 1 || tierSolved(t - 1) >= 7 || store.get('v1:allopen') === '1'; }
+/** Solving 7 of a tier opens the next (fewer if a tier holds fewer than ten: the stars are absolute, a band may be short). */
+const tierNeed = (t: number) => Math.min(7, Math.max(1, PUZZLES.filter(p => p.tier === t).length - 3));
+function tierOpen(t: number) { return t === 1 || tierSolved(t - 1) >= tierNeed(t - 1) || store.get('v1:allopen') === '1'; }
 /** Korean particle after a word: 을/를, 과/와 (by whether the last syllable has a final consonant). */
 const josa = (w: string, withF: string, without: string) => { const c = w.charCodeAt(w.length - 1); return w + ((c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28) ? withF : without); };
 function goalText(p: Puzzle): string {
@@ -1271,6 +1318,25 @@ function renderTape() {
   $('tp-clr').onclick = () => { pz.declared.pop(); pz.from = -1; declRoute = null; renderTape(); drawSelection(); };
   $('tp-go').onclick = () => void runDeclared();
 }
+/**
+ * The board the next declaration is made on: the real position with every move declared so far played out on paper
+ * (the piece is taken to its declared square; what the collisions will do is not known while planning blind).
+ */
+/** The board a declaration is chosen on: each declared piece where the plan sends it, and also where it would really
+ *  come to rest (a collision may stop it short or carry it on). The player may pick either; only the real one will
+ *  be there when the plan runs, which is the point of declaring. Nothing of the real result is drawn. */
+function declBoard() {
+  const b = pos.board.slice();
+  let real: Pos | null = pos;
+  for (const u of pz.declared) {
+    const d = parseDecl(u), pc = b[d.from] ?? real?.board[d.from] ?? null;
+    if (pc) { b[d.from] = null; b[d.to] = pc; }
+    const m: Move | null = real ? findMove(targetMoves(real, mode), u) ?? null : null;
+    real = real && m ? targetStep(real, m, false, mode).pos : null;
+  }
+  if (real) real.board.forEach((x, q) => { if (x?.side === 'w' && !b[q]) b[q] = x; });
+  return b;
+}
 function declareClick(sq: number, button: number) {
   if (!puz || busy) return;
   if (button === 2 || sq < 0) { if (declRoute) declRoute = null; else if (pz.from >= 0) pz.from = -1; else pz.declared.pop(); renderTape(); drawSelection(); return; }
@@ -1282,10 +1348,11 @@ function declareClick(sq: number, button: number) {
     if (sq === cur.to) { pz.declared.push(declStr(cur)); declRoute = null; pz.from = -1; sound.chalk(160); renderTape(); drawSelection(); return; }
     declRoute = null; drawSelection(); return;
   }
-  if (pz.from < 0) { if (!pos.board[sq] || pos.board[sq]!.side !== 'w') { toast('백 기물을 먼저 고르세요'); return; } pz.from = sq; sound.tick(); drawSelection(); return; }
+  const vb = declBoard(); // earlier declared pieces: where the plan sends them and where they would really stop
+  if (pz.from < 0) { if (!vb[sq] || vb[sq]!.side !== 'w') { toast(pz.declared.length ? '백 기물을 고르세요. 앞서 선언한 기물은 그 수가 끝나고 멈출 칸에 있습니다' : '백 기물을 먼저 고르세요'); return; } pz.from = sq; sound.tick(); drawSelection(); return; }
   if (sq === pz.from) { pz.from = -1; drawSelection(); return; }
-  if (pos.board[sq]?.side === 'w' && !declRoutes(pz.from, sq, pos.board[pz.from]!.kind).length) { pz.from = sq; sound.tick(); drawSelection(); return; } // another of my pieces: pick that one instead
-  const list = declRoutes(pz.from, sq, pos.board[pz.from]!.kind);
+  if (vb[sq]?.side === 'w' && !declRoutes(pz.from, sq, vb[pz.from]!.kind).length) { pz.from = sq; sound.tick(); drawSelection(); return; } // another of my pieces: pick that one instead
+  const list = declRoutes(pz.from, sq, vb[pz.from]!.kind);
   if (!list.length) { toast('이 기물은 그 칸으로 갈 수 없습니다'); return; }
   if (list.length > 1) { declRoute = { list, i: 0 }; sound.chalk(90); drawSelection(); if (!routesTaught) { routesTaught = true; toast('길이 여러 갈래입니다. 흐린 길의 꺾이는 칸을 누르거나 Tab, 휠로 고르고, 도착 칸을 한 번 더 누르면 선언합니다', 4600); } return; }
   pz.declared.push(declStr(list[0])); pz.from = -1; sound.chalk(160);
@@ -1335,7 +1402,7 @@ async function stepPuzzle(m: Move): Promise<boolean> {
 }
 async function failPuzzle() {
   if (workPlay) return workFail();
-  const p = puz!, r = rec(p.id); r.tries++;
+  const p = puz!, r = rec(p.id); r.tries++; report(p.id, false);
   sound.fail();
   if (p.seals.includes('一')) {
     r.torn = today(); saveBook(book);
@@ -1350,13 +1417,20 @@ async function failPuzzle() {
 }
 async function solvedPuzzle() {
   if (workPlay) return workSolved();
-  const p = puz!, r = rec(p.id);
+  const p = puz!, r = rec(p.id); report(p.id, true);
   const firstTry = r.tries === 0 && !r.solved;
   r.tries++;
   await wait(500);
   if (puz !== p) return;
-  if (!r.solved) { r.solved = Date.now(); r.first = firstTry; r.img = stage.snapshot(320, 200); }
+  if (!r.solved) {
+    r.solved = Date.now(); r.first = firstTry; r.img = stage.snapshot(320, 200);
+    wallet.add(PAY.problem(p.tier), '문제 ' + pad(p.id) + ' (★' + p.tier + ')');
+    if (firstTry && p.tier >= 7) earn('oneshot');
+    if (p.depth >= 3) earn('blind3');
+    if (p.tier === 10) earn('star10');
+  }
   saveBook(book); renderCard();
+  if (tierSolved(5) >= tierNeed(5)) earn('star5');
   sound.win();
   register('solve1', '문제 ' + pad(p.id));
   if (p.tier >= 5) register('solve5', '문제 ' + pad(p.id));
@@ -1405,7 +1479,7 @@ function renderBook(anim = false) {
     const n = tierSolved(t);
     if (!open) return '<button class="tier locked" data-t="' + t + '" style="--tc:#3a3128"><span class="sw"></span><span class="nm">???<small>잠긴 단계</small></span><span class="pr"></span></button>';
     return '<button class="tier' + (t === bookTier ? ' sel' : '') + '" data-t="' + t + '" style="--tc:' + T.color + '"><span class="sw"></span><span class="nm">★' + t + ' ' + T.star + '<small>' + T.cls + '형 ' + T.k.toLocaleString() + 'K</small></span>'
-      + '<span class="pr" title="' + n + '/10">' + Array.from({ length: 10 }, (_, i) => '<i class="' + (i < n ? 'on' : '') + '"></i>').join('') + '</span></button>';
+      + '<span class="pr" title="' + n + '/' + PUZZLES.filter(p => p.tier === t).length + '">' + Array.from({ length: PUZZLES.filter(p => p.tier === t).length }, (_, i) => '<i class="' + (i < n ? 'on' : '') + '"></i>').join('') + '</span></button>';
   }).join('');
   const ps = PUZZLES.filter(p => p.tier === bookTier), open = tierOpen(bookTier);
   const cells = !open ? ps.map(() => '<div class="cell lockedq">?</div>').join('') : ps.map(p => {
@@ -1421,7 +1495,7 @@ function renderBook(anim = false) {
     + '<div class="tiers">' + tiers + '</div><div class="grid">'
     + (open ? '<div style="display:flex;justify-content:space-between;align-items:end;gap:20px"><div><h2>' + TIERS[bookTier - 1].star + '</h2><div style="margin-top:6px">' + stars(bookTier) + '</div></div>'
       + '<div class="sealkey">' + (introSeals.length ? introSeals.map(s => '<span class="seal">' + s + '</span><span>' + SEAL_TEXT[s] + '</span>').join('') : '<span></span><span>조준 판서가 결과를 전부 보여 준다</span>') + '</div></div>'
-      : '<div><h2>잠긴 단계</h2><p class="sub">앞 단계에서 7문제를 풀면 열립니다.</p></div>')
+      : '<div><h2>잠긴 단계</h2><p class="sub">앞 단계에서 ' + tierNeed(bookTier - 1) + '문제를 풀면 열립니다.</p></div>')
     + '<div class="cells">' + cells + '</div>'
     + (!open ? '' : '<div class="detail"><div><span class="lbl">No. ' + pad(sp.id) + '' + '</span>' + (sp.name ? '<div class="pname top">' + sp.name + '</div>' : '') + '<div class="goal sub">' + goalText(sp) + '</div><div class="seals">' + seals + '</div>'
     + '<div class="facts"><div><span class="lbl">' + (sp.goal.type === 'mate' ? '첫 수 후보' : '가능한 수순') + '</span><b style="color:' + heatColor(heat(sp)) + '">' + sp.total.toLocaleString() + '</b></div><div><span class="lbl">' + (sp.goal.type === 'mate' ? '강제 메이트' : '해답') + '</span><b style="color:' + heatColor(heat(sp)) + '">' + (r?.solved ? sp.solutions : '?') + '</b></div><div><span class="lbl">시도</span><b>' + (r?.tries ?? 0) + '</b></div><div><span class="lbl">난도</span><b>' + sp.score.toFixed(1) + '</b></div></div></div>'
@@ -1439,7 +1513,10 @@ function renderBook(anim = false) {
   });
   document.getElementById('b-go')?.addEventListener('click', () => void openPuzzle(sp));
   $('b-back').onclick = () => title(true);
-  $('b-works').onclick = () => { sound.tick(); workshop.open('read'); };
+  $('b-works').onclick = () => {
+    if (!workshopOpen()) { sound.fail(); toast('문제 공방은 ★5 단계를 마치면 열립니다. 지금 ★5: ' + tierSolved(5) + ' / ' + tierNeed(5), 3600); return; }
+    sound.tick(); workshop.open('read');
+  };
 }
 
 // ── 현상 도감 ────────────────────────────────────────────────────────────
@@ -1450,7 +1527,26 @@ function openCodex() {
   codexSel = codexSel || ENTRIES[0].id;
   renderCodex(true);
 }
+/** the codex's tabs: its groups, and the feats (업적) at the end */
+function codexGroups() {
+  return '<div class="groups"><button data-g="-1" class="' + (codexGroup === -1 ? 'on' : '') + '">전체</button>' + GROUPS.map((g, i) => '<button data-g="' + i + '" class="' + (i === codexGroup ? 'on' : '') + '">' + g + ' <span class="lbl">' + ENTRIES.filter(x => x.group === i && codex[x.id]).length + '/' + ENTRIES.filter(x => x.group === i).length + '</span></button>').join('')
+    + '<button data-g="-2" class="feat-tab' + (codexGroup === -2 ? ' on' : '') + '">업적 <span class="lbl">' + feats.list().length + '/' + FEATS.length + '</span></button></div>';
+}
+/** 업적: every feat, its reward in 운동량, when it was earned; secret ones stay ??? until found. */
+function renderFeats(anim: boolean) {
+  const got = new Set(feats.list().map(f => f.id)), groups = [...new Set(FEATS.map(f => f.group))];
+  $('screen').className = 'dim left';
+  $('screen').innerHTML = '<div class="panel shell codex"><div class="ph"><span class="lbl">현상 도감 / 업적</span><span class="lbl wallet">' + wallet.balance.toLocaleString() + ' p</span></div>' + codexGroups()
+    + '<div class="pb feats-pb"><div class="feats">' + groups.map(g => '<section><h4>' + g + '</h4>' + FEATS.filter(f => f.group === g).map(f => {
+      const has = got.has(f.id), hide = f.secret && !has, when = has ? new Date(feats.when(f.id)).toLocaleDateString('ko-KR') : ''
+      return '<div class="feat' + (has ? ' got' : '') + '"><b>' + (hide ? '???' : f.name) + '</b><small>' + (hide ? '아직 아무도 모르는 일' : f.desc) + '</small><span class="rw">' + (f.reward ? '+' + f.reward + ' p' : '') + (when ? '<em>' + when + '</em>' : '') + '</span></div>'
+    }).join('') + '</section>').join('') + '</div><div class="aside in-feats"><p>업적은 衝의 규칙으로 해낸 일들입니다. 저절로 채워지는 숫자는 없습니다. 하나마다 운동량이 따르고, 운동량으로 상점에서 기물과 보드를 삽니다.</p><button class="btn" id="cx-back">돌아가기 <span class="k">ESC</span></button></div></div></div>';
+  if (anim) openPanel($('screen').firstElementChild!);
+  document.querySelectorAll<HTMLButtonElement>('[data-g]').forEach(b => b.onclick = () => { codexGroup = Number(b.dataset.g); sound.tick(); renderCodex(true); });
+  $('cx-back').onclick = () => title(true);
+}
 function renderCodex(anim = false) {
+  if (codexGroup === -2) return renderFeats(anim);
   const found = Object.keys(codex).length;
   const list = ENTRIES.filter(e => codexGroup < 0 || e.group === codexGroup);
   const pips = (r: number) => '<span class="pips">' + [1, 2, 3, 4].map(i => '<i class="' + (i <= r ? 'on' : '') + '">◆</i>').join('') + '</span>';
@@ -1466,7 +1562,7 @@ function renderCodex(anim = false) {
   const scrolled = anim ? [] : [...document.querySelectorAll<HTMLElement>('#screen .plates, #screen .pb')].map(el => el.scrollTop);
   $('screen').className = 'dim left';
   $('screen').innerHTML = '<div class="panel shell"><div class="ph"><span class="lbl">현상 도감</span><span class="lbl">' + found + ' / ' + ENTRIES.length + ' 발견</span></div>'
-    + '<div class="groups"><button data-g="-1" class="' + (codexGroup < 0 ? 'on' : '') + '">전체</button>' + GROUPS.map((g, i) => '<button data-g="' + i + '" class="' + (i === codexGroup ? 'on' : '') + '">' + g + ' <span class="lbl">' + ENTRIES.filter(x => x.group === i && codex[x.id]).length + '/' + ENTRIES.filter(x => x.group === i).length + '</span></button>').join('') + '</div>'
+    + codexGroups()
     + '<div class="pb"><div class="plates">' + plates + '</div><div class="aside"><div class="img"' + (c?.img ? ' style="background-image:url(' + c.img + ')"' : ' style="background:repeating-linear-gradient(45deg,rgba(236,230,214,.05) 0 1px,transparent 1px 8px),var(--ink2)"') + '></div><div class="in">'
     + '<span class="lbl">No. ' + pad(e.no) + ' / ' + GROUPS[e.group] + ' / ' + RARITY[e.rarity] + '</span><h3>' + (c ? e.name : '??? ') + '</h3>'
     + (c ? '<div class="f">' + e.formula + '</div><p>' + e.text + '</p>' : '<p>단서. ' + e.hint + '</p>')
@@ -1496,6 +1592,64 @@ function applyLook(next: Look) {
   stage.setLook(look); stage.sync(screen === 'title' ? fromFen(DEMO) : pos); stage.flickMode = false;
   deck?.tint(lookWhite());
 }
+// ── the display case, the shop and what you own ──
+const owned = (): Set<string> => { try { return new Set([...CATALOG.filter(i => !i.price).map(i => i.id), ...JSON.parse(store.get('v1:owned') || '[]')]); } catch { return new Set(CATALOG.filter(i => !i.price).map(i => i.id)); } };
+const TIER_CLS: Record<Item['tier'], string> = { 일반: 'c', 희귀: 'a', 전설: 's' };
+/** A grid of 3D cells: in 꾸미기 every item (what you own is chosen with a click, the rest point to the shop); in the
+ *  shop only what is for sale. The 3D drawing is the stage's showcase (render/showcase.ts). */
+function caseGrid(kind: 'pieces' | 'board', mode: 'look' | 'shop') {
+  const mine = owned(), items = CATALOG.filter(i => i.kind === kind && (mode === 'look' || i.price > 0))
+  return '<div class="case-grid" data-kind="' + kind + '">' + items.map(i => {
+    const on = mode === 'look' && look[kind] === i.style, have = mine.has(i.id)
+    return '<button class="sc-cell t-' + TIER_CLS[i.tier] + (on ? ' on' : '') + (have ? '' : ' locked') + (mode === 'shop' && shopPick === i.id ? ' pick' : '') + '" data-item="' + i.id + '"><span class="sc-view"></span><b>' + i.name + '</b><small>'
+      + (mode === 'shop' ? (have ? '보유' : i.price.toLocaleString() + ' p') : have ? (i.tier === '일반' ? '' : i.tier) : '상점 ' + i.price.toLocaleString() + ' p') + '</small></button>'
+  }).join('') + '</div>'
+}
+/** Put the cells' 3D items on show and wire their clicks. */
+function wireCase(mode: 'look' | 'shop', rerender: () => void) {
+  const cells = [...document.querySelectorAll<HTMLElement>('.sc-cell')]
+  stage.openShowcase()?.show(cells.map(el => { const i = CATALOG.find(x => x.id === el.dataset.item)!; return { id: i.id, kind: i.kind, style: i.style, el }; }))
+  cells.forEach(el => el.onclick = () => {
+    const i = CATALOG.find(x => x.id === el.dataset.item)!
+    if (mode === 'look') {
+      if (!owned().has(i.id)) { sound.tick(); toast(i.name + '은(는) 상점에서 ' + i.price.toLocaleString() + ' p에 살 수 있습니다', 3000); return; }
+      (look as unknown as Record<string, string>)[i.kind] = i.style; sound.tick(); applyLook(look); stage.sync(pos); void stage.dropIn(80); if (i.kind === 'board' && i.tier !== '일반') stage.demoWall(); rerender()
+    } else { shopPick = i.id; sound.tick(); previewItem(i); rerender() }
+  })
+}
+let shopPick = '', shopLook: Look | null = null
+/** The shop tries an item on the board: the pieces arrive with its entrance, a board winds up one of its walls. */
+function previewItem(i: Item) {
+  const trial = { ...look, [i.kind]: i.style } as Look
+  stage.setLook(trial); stage.sync(pos); void stage.dropIn(80)
+  if (i.kind === 'board') stage.demoWall(3)
+}
+function openShop() {
+  stage.flickMode = false; stage.aimX = innerWidth > innerHeight * 1.1 ? -2.6 : 0
+  shopLook ??= { ...look }
+  const first = !$('screen').classList.contains('side')
+  const pick = CATALOG.find(i => i.id === shopPick), have = pick && owned().has(pick.id)
+  $('screen').className = 'side'
+  $('screen').innerHTML = '<div class="lookwrap"><div class="panel set lookp shop"><div class="ph"><span class="lbl">상점</span><span class="lbl wallet">' + wallet.balance.toLocaleString() + ' p</span></div><div class="pb">'
+    + '<p class="shop-lede">운동량(p)은 플레이로만 얻습니다. 문제를 처음 풀 때, 대국에서 이길 때, 업적과 발견으로. 고른 물건은 판 위에서 바로 시험해 봅니다.</p>'
+    + '<div class="line col"><span class="lbl">기물</span>' + caseGrid('pieces', 'shop') + '</div>'
+    + '<div class="line col"><span class="lbl">보드</span>' + caseGrid('board', 'shop') + '</div>'
+    + (pick ? '<div class="shop-pick t-' + TIER_CLS[pick.tier] + '"><span class="tier">' + pick.tier + '</span><b>' + pick.name + '</b><p>' + pick.desc + '</p>' + (pick.effect ? '<p class="fx">' + pick.effect + '</p>' : '') + '<div class="acts">'
+      + (have ? '<button class="btn" id="sh-wear">꾸미기에 적용</button>' : '<button class="btn main" id="sh-buy"' + (wallet.balance < pick.price ? ' disabled' : '') + '>' + pick.price.toLocaleString() + ' p에 사기</button>') + '<button class="btn" id="sh-again">다시 보기</button></div></div>' : '<p class="shop-hint">물건을 고르면 판 위에서 등장과 성벽이 재생됩니다.</p>')
+    + '<div class="acts"><button class="btn" id="sh-out">돌아가기 <span class="k">Esc</span></button></div></div></div></div>'
+  if (first) openPanel($('screen').firstElementChild!)
+  wireCase('shop', () => openShop())
+  document.getElementById('sh-again')?.addEventListener('click', () => { if (pick) previewItem(pick); })
+  document.getElementById('sh-buy')?.addEventListener('click', () => {
+    if (!pick || !wallet.spend(pick.price, '상점 ' + pick.name)) { toast('운동량이 모자랍니다'); return; }
+    const mine = owned(); mine.add(pick.id); store.set('v1:owned', JSON.stringify([...mine].filter(id => CATALOG.find(i => i.id === id)?.price)))
+    sound.stamp(); toast(pick.name + '을(를) 샀습니다. 꾸미기에서 고를 수 있습니다', 3200)
+    if ([...mine].filter(id => CATALOG.find(i => i.id === id)?.price).length >= 5) earn('collector')
+    openShop()
+  })
+  document.getElementById('sh-wear')?.addEventListener('click', () => { if (!pick) return; (look as unknown as Record<string, string>)[pick.kind] = pick.style; shopLook = { ...look }; applyLook(look); stage.sync(pos); sound.tick(); toast('적용했습니다'); })
+  $('sh-out').onclick = () => { stage.showcase?.clear(); if (shopLook) { applyLook(shopLook); stage.sync(pos); } shopLook = null; shopPick = ''; stage.aimX = innerWidth > innerHeight * 1.1 ? 2.4 : 0; showTitleMenu(true); stage.flickMode = true; }
+}
 function openLook() {
   stage.flickMode = false; stage.aimX = innerWidth > innerHeight * 1.1 ? -2.6 : 0;
   const seg = (key: 'pieces' | 'board' | 'table') => '<div class="seg">' + Object.entries(NAMES[key]).map(([v, t]) => '<button data-look="' + key + '" data-v="' + v + '" class="' + (look[key] === v ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
@@ -1507,8 +1661,8 @@ function openLook() {
   const open = store.get('v1:lookdetail') === '1';
   // two layers: the basic choices, and (folded by default) the detail editor with its presets
   $('screen').innerHTML = '<div class="lookwrap"><div class="panel set lookp"><div class="ph"><span class="lbl">꾸미기</span></div><div class="pb">'
-    + '<div class="line"><span class="lbl">기물</span>' + seg('pieces') + '</div>'
-    + '<div class="line"><span class="lbl">보드</span>' + seg('board') + '</div>'
+    + '<div class="line col"><span class="lbl">기물</span>' + caseGrid('pieces', 'look') + '</div>'
+    + '<div class="line col"><span class="lbl">보드</span>' + caseGrid('board', 'look') + '</div>'
     + '<div class="line"><span class="lbl">테이블</span>' + seg('table') + '</div>'
     + '<div class="line"><span class="lbl">좌표</span><div class="seg">' + [[1, '보이기'], [0, '숨기기']].map(([v, t]) => '<button data-coords="' + v + '" class="' + (Number(settings.coords) === v ? 'on' : '') + '">' + t + '</button>').join('') + '</div></div>'
     + '<div class="acts"><button class="btn" id="l-back">돌아가기 <span class="k">Esc</span></button></div></div></div>'
@@ -1524,10 +1678,11 @@ function openLook() {
     + '</div><div class="psave"><input id="lk-name" maxlength="16" placeholder="지금 모습에 이름 붙이기"><button class="btn sm" id="lk-save">저장</button></div></div>'
     + '</div>' : '') + '</div></div>';
   if (first) openPanel($('screen').firstElementChild!);
+  wireCase('look', () => openLook());
   const rerender = () => { const sc = $('screen').querySelector('.lookd .pb')?.scrollTop ?? 0; openLook(); const pb = $('screen').querySelector('.lookd .pb'); if (pb) pb.scrollTop = sc; };
   $('lk-toggle').onclick = () => { store.set('v1:lookdetail', open ? '0' : '1'); sound.tick(); rerender(); };
   document.querySelectorAll<HTMLButtonElement>('[data-coords]').forEach(b => b.onclick = () => { settings.coords = b.dataset.coords === '1'; saveSettings(settings); stage.showCoords(settings.coords); sound.tick(); rerender(); });
-  $('l-back').onclick = () => { stage.aimX = innerWidth > innerHeight * 1.1 ? 2.4 : 0; showTitleMenu(true); stage.flickMode = true; };
+  $('l-back').onclick = () => { stage.showcase?.clear(); stage.aimX = innerWidth > innerHeight * 1.1 ? 2.4 : 0; showTitleMenu(true); stage.flickMode = true; };
   if (!open) {
     document.querySelectorAll<HTMLButtonElement>('[data-look]').forEach(b => b.onclick = () => { (look as unknown as Record<string, string>)[b.dataset.look!] = b.dataset.v!; sound.tick(); applyLook(look); rerender(); });
     return;
@@ -1911,6 +2066,7 @@ async function onlineEnd(e: MatchEnd) {
   document.getElementById('olbar')?.remove();
   const ab = e.result === 'aborted';
   const win = !ab && (e.result === '1-0') === (me === 'w') && e.result !== '1/2-1/2', draw = e.result === '1/2-1/2';
+  if (win) { earn('ranked'); wallet.add(PAY.ranked, '랭킹전 승리'); }
   setStatus(e.result === 'aborted' ? '중단' : '대국 종료. ' + (REASON_KO[e.reason] ?? e.reason), false, '衝 랭킹 / ' + (onlineInfo?.tc ?? ''));
   if (e.reason === 'checkmate') await finale(); else await wait(500);
   ab ? sound.tick() : win ? sound.win() : draw ? sound.tick() : sound.lose();
@@ -1982,7 +2138,7 @@ const deckEvents: DeckEvents = {
   sound: k => { k === 'needle' ? sound.needle() : k === 'lift' ? sound.lift() : k === 'crank' ? sound.crank() : k === 'switch' ? sound.switch() : sound.tick(); },
   motor: on => { if (deckKind === 'a') sound.motor(on); },
   level: v => music.setDeckLevel(v),
-  scratch: v => sound.scratch(v),
+  scratch: v => { sound.scratch(v); if (v > .3) earn('scratch'); },
   // the camera leans towards the part in the hand, and back when it is let go
   focus: at => {
     if (!deckView) return;
@@ -2197,6 +2353,9 @@ async function playEnding() {
   music.stop(3.5);
   await new Promise<void>(r => { gsap.to(fade, { opacity: 1, duration: 3.2, ease: 'power2.in', onComplete: () => r() }); });
   if (!alive()) return;
+  // the studios' cards on black, as a film's last reel opens
+  await studioCards(document.body, alive);
+  if (!alive()) return;
   // 2. the lab, no HUD; the last theme begins
   document.body.classList.add('ending');
   $('hud').hidden = true;
@@ -2325,7 +2484,7 @@ function lessonMenu() {
     + (tutorialDone() ? row('m-home', '', '노트 덮기', '') : '') + '</div></div></div>';
   openPanel($('screen').firstElementChild!); wireRows($('screen'));
   $('m-back').onclick = clearScreen;
-  $('m-again').onclick = () => { clearScreen(); expPhase === 'controls' ? controls() : experiment(exp); };
+  $('m-again').onclick = () => { clearScreen(); expPhase === 'ask' ? controls() : experiment(exp); };
   $('m-set').onclick = () => openSettings(lessonMenu);
   if (tutorialDone()) $('m-home').onclick = () => title(true);
 }
@@ -2368,6 +2527,7 @@ document.addEventListener('keydown', e => {
     if (document.getElementById('l-back')) { $('l-back').click(); return; }
     if (document.getElementById('c-back')) { $('c-back').click(); return; }
     if (document.getElementById('og-back')) { $('og-back').click(); return; }
+    if (document.getElementById('sh-out')) { $('sh-out').click(); return; }
     if (document.getElementById('n-back')) { $('n-back').click(); return; }
     if (document.getElementById('sh-back')) { $('sh-back').click(); return; }
     if (overlay && screen !== 'title' && screen !== 'over') { clearScreen(); return; }

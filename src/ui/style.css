@@ -794,3 +794,46 @@ body.ending #hud,body.ending #toast,body.ending #screen,body.ending #spec-hint{d
 .wk-marks-inline{display:flex;gap:4px}
 .wk-thumb>.wk-diagram{width:auto;height:100%;aspect-ratio:1;margin:0 auto}
 .wk-thumb>.wk-diagram i{font-size:clamp(12px,1.4vw,20px)}
+.croll.window .ct{cursor:default}.croll.window .ct:hover{color:inherit}
+.panel .ph .ph-quiet{margin-left:auto;padding:2px 0;font:400 12px var(--serif);color:var(--dim);opacity:.6;border-bottom:1px dotted transparent;transition:opacity .2s,color .2s}.panel .ph .ph-quiet:hover{opacity:1;color:var(--muted);border-bottom-color:var(--line)}
+
+/* ── the display case (render/showcase.ts draws each item into .sc-view) ── */
+.set .line.col{grid-template-columns:1fr}
+.case-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:4px}
+.sc-cell{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 4px 6px;border:1px solid var(--line);background:radial-gradient(ellipse at 50% 30%,rgba(255,236,200,.06),rgba(0,0,0,.25));color:var(--ivory);transition:border-color .2s,transform .2s}
+.sc-cell:hover{border-color:rgba(224,189,120,.55);transform:translateY(-2px)}
+.sc-cell .sc-view{display:block;width:100%;aspect-ratio:1/1}
+.sc-cell b{font:600 12.5px var(--serif);text-align:center;line-height:1.25}
+.sc-cell small{font:400 11px var(--serif);color:var(--dim);min-height:14px}
+.sc-cell.on{border-color:var(--brass);box-shadow:inset 0 0 0 1px var(--brass)}
+.sc-cell.pick{border-color:#e0bd78;box-shadow:0 0 18px rgba(224,189,120,.25)}
+.sc-cell.locked b{color:var(--muted)}
+.sc-cell.t-a:before,.sc-cell.t-s:before{content:'';position:absolute;inset:0;pointer-events:none;border-top:2px solid #6fb6ff}
+.sc-cell.t-s:before{border-top-color:#e0bd78;background:linear-gradient(180deg,rgba(224,189,120,.08),transparent 40%)}
+.shop .wallet{color:#e0bd78;font-variant-numeric:tabular-nums}
+.shop-lede,.shop-hint{margin:2px 0 8px;font-size:12.5px;line-height:1.55;color:var(--muted)}
+.shop-pick{margin-top:10px;padding:10px 12px;border-left:2px solid var(--brass);background:rgba(13,10,8,.55)}
+.shop-pick .tier{font:600 11px var(--serif);letter-spacing:.2em;color:#6fb6ff}.shop-pick.t-s .tier{color:#e0bd78}
+.shop-pick b{display:block;margin:2px 0 4px;font:600 17px var(--serif);color:var(--ivory)}
+.shop-pick p{margin:2px 0;font-size:13px;line-height:1.55;color:var(--muted)}.shop-pick p.fx{color:#e8d3a8}
+#note p.task{font-size:15px;line-height:1.6;color:inherit}#note p.hint{margin:6px 0 0;padding-left:10px;border-left:2px solid rgba(160,120,60,.5);font-size:13px;line-height:1.55;opacity:.85}
+#note p.tries{margin:6px 0 0;font-size:12px;opacity:.6}#note p.law{font-size:14.5px;line-height:1.65}
+#note .nb-list{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;max-height:46vh;overflow:auto}
+#note .nb-item{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:baseline;padding:4px 2px;text-align:left;color:inherit;border-bottom:1px solid rgba(0,0,0,.12)}
+#note .nb-item span{opacity:.5;font-size:12px}#note .nb-item small{opacity:.55;font-size:11px}
+#note .nb-item.done b:after{content:' ✓';color:#4f8a5a}#note .nb-item.cur b{text-decoration:underline}
+#note .prog i.cur{outline:1px solid currentColor}
+/* studio cards before the ending's roll */
+.studio{position:fixed;inset:0;z-index:70;display:grid;place-items:center;pointer-events:none}
+.st-card{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.st-card small{font:400 13px var(--serif);letter-spacing:.3em;color:#8a8070;text-transform:lowercase}
+.st-card b{font:600 22px 'Cormorant Garamond',Georgia,serif;letter-spacing:.42em;color:#efe4cc;padding-left:.42em}
+/* 업적 (feats), a tab of the codex */
+.groups .feat-tab{margin-left:auto;color:#e0bd78}
+.feats-pb{display:grid;grid-template-columns:minmax(0,1fr) 300px}
+.feats{overflow:auto;padding:14px 18px}
+.feats section{margin-bottom:16px}.feats h4{margin:0 0 8px;font:600 12px var(--serif);letter-spacing:.24em;color:var(--brass)}
+.feat{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;padding:8px 10px;border-bottom:1px solid var(--line);opacity:.55}
+.feat.got{opacity:1}.feat b{font:600 14px var(--serif);color:var(--ivory)}.feat small{grid-column:1;font-size:12.5px;color:var(--muted)}
+.feat .rw{grid-row:1/3;grid-column:2;align-self:center;text-align:right;font:500 12px var(--serif);color:#e0bd78}.feat .rw em{display:block;font-style:normal;color:var(--dim);font-size:11px}
+.in-feats{padding:18px;font-size:13px;line-height:1.7;color:var(--muted)}

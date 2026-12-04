@@ -23,6 +23,8 @@ export interface WorkshopHost {
   snapshot(): string
   account(): Profile | null
   signIn(): Promise<void>
+  feat(id: string): void
+  pay(n: number, why: string): void
 }
 
 const GLYPH: Record<Side, Record<Kind, string>> = { w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' }, b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' } }
@@ -145,7 +147,11 @@ export class Workshop {
   private playWork(w: Work) {
     const first = !store.get('v1:wp:' + w.id); store.set('v1:wp:' + w.id, '1')
     this.host.play({ work: w, draft: { ...w, solution: [] } }, moves => {
-      if (moves) { markSolved(w.id); void worksApi.solve(w.id, moves) } else void worksApi.tried(w.id, first)
+      if (moves) {
+        if (!solved().has(w.id)) this.host.pay(15, '공방 ' + w.name)
+        markSolved(w.id); void worksApi.solve(w.id, moves)
+        if (solved().size >= 10) this.host.feat('reader')
+      } else void worksApi.tried(w.id, first)
     })
   }
 
@@ -284,7 +290,8 @@ export class Workshop {
     const r = await worksApi.publish(draft)
     if (!r.ok) { this.host.toast(r.why ?? '', 4200); btn.disabled = false; btn.textContent = '게재'; return }
     saveDrafts(loadDrafts().filter(x => x.key !== d.key))
-    this.host.toast('게재했습니다. ' + r.data!.verdict, 4200); this.d = blank(); this.open('mine')
+    this.host.toast('게재했습니다. ' + r.data!.verdict, 4200); this.host.feat('composer'); if (r.data!.work.marks.includes('C+')) this.host.feat('cplus')
+    this.d = blank(); this.open('mine')
   }
 }
 const $ = (id: string) => document.getElementById(id)!

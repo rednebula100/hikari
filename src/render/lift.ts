@@ -228,7 +228,8 @@ export class Lift {
 
     // ── lamps: two under the floor, two down the far wall; dark until the lift moves ──────────────────
     for (const [x, y, z, k] of [[7.5, -2.2, -7.5, 1], [-8, -2.6, 8.4, 1], [-6, -9, wallZ - 2, .7], [5.5, -18, wallZ - 2.5, .45]] as const) {
-      const l = new T.PointLight(0xffb070, 0, 22, 1.6); l.position.set(x, top + y, z); l.userData.k = k; this.lights.push(l); this.hall.add(l);
+      const l = new T.PointLight(0xffb070, 0, 22, 1.6); l.position.set(x, top + y, z); l.userData.k = k; this.lights.push(l); this.group.add(l); // in the always-visible group (dark, not hidden): a light that
+      // appears with the hall changes the scene's light count, and every material in view would be compiled again
       const bulb = new T.Mesh(new T.SphereGeometry(.12, 12, 8), new T.MeshBasicMaterial({ color: 0x3a2a18 })); bulb.position.copy(l.position); bulb.userData.bulb = l; this.hall.add(bulb);
     }
     this.set(0);

@@ -10,6 +10,7 @@ import { LobbyRoom, VERSION } from './lobby.ts'
 import { firebase, DEV_RANKED, diag, selfCheck } from './firebase.ts'
 import { MatchRoom } from './match.ts'
 import { workshop } from './workshop.ts'
+import { bookStats } from './bookstats.ts'
 // the rules engine is shared with the client — ranked games will be validated with exactly this code
 import { fromFen, legal, START } from '../../src/engine/rules.ts'
 
@@ -38,6 +39,7 @@ const server = new Server({
       next()
     })
     workshop(app)
+    bookStats(app)
     app.get('/healthz', async (_req, res) => {
       const rooms = await matchMaker.query({ name: 'lobby' })
       res.setHeader('Cache-Control', 'no-store')

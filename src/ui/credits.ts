@@ -46,49 +46,71 @@ export const WINDOW_ROLL: Section[] = [
   YOU,
 ]
 
-/** The ending: the same debts, at the length (and with the gravity) of a feature film's closing credits. */
+/**
+ * The name, as the credits of a large production would carry it: the studio's own spelling, and the name written by
+ * the hands of many countries. (The plain "Red Nebula" stays where a film would put its director.)
+ */
+const RN = ['Red Nebula', '레드 네뷸라', '赤い星雲', '红色星云', 'Красная Туманность', 'Nébuleuse Rouge', 'Roter Nebel', 'Nebulosa Roja', 'Nebulosa Rossa',
+  'Nebulosa Vermelha', 'Kızıl Bulutsu', 'Czerwona Mgławica', 'Rode Nevel', 'Röd Nebulosa', 'Κόκκινο Νεφέλωμα', 'سديم أحمر', 'लाल नीहारिका', 'Tinh vân Đỏ',
+  'Nebula Merah', 'Nebula Rubra', 'Punainen Sumu', 'Červená Mlhovina', 'Vörös Köd', 'Rød Tåge', 'Червона Туманність', 'R. Nebula']
+let rni = 0
+const rn = () => RN[rni++ % RN.length]
+const team = (...roles: string[]) => roles.map(r => L(r, rn()))
+
+/** The ending: a feature film's closing credits, in earnest. */
 export const ENDING_ROLL: Section[] = [
   { big: true, lines: [N('衝'), Q('Collision Chess')] },
-  { head: '각본, 감독, 음악', lines: [N('Red Nebula')] },
-  CAST,
-  { head: '물리 부문', lines: [
-    L('상대론적 운동학 총괄', 'Red Nebula'), L('로렌츠 인자 감수', 'Red Nebula'), L('사건 구동 1차원 탄성 충돌 적분기', 'Red Nebula'),
-    L('운동량 보존 회계 감사', 'Red Nebula'), L('고유 시간 및 동시성 상대성 자문', '光 연구반'), L('나이트 착지 충격파 전파 해석', 'Red Nebula'),
-    L('쿠션 반사각 기하 검증', 'Red Nebula'), L('강체 동역학 (Rapier) 접촉 다양체 조율', 'Red Nebula'),
-  ] },
-  { head: '기계 부문', lines: [
-    L('인벌류트 치형 설계 및 치간 간섭 검사', 'Red Nebula'), L('리드 스크루와 내접 링기어 감속비 산정', 'Red Nebula'), L('베벨 기어 1:1 축각 정렬', 'Red Nebula'),
-    L('성벽 래칫 및 폴 기구', 'Red Nebula'), L('해치 판 미끄럼 공차', '0.02 단위'), L('증기 기관 플라이휠 관성 모멘트 추정', 'Red Nebula'),
-  ] },
-  { head: '렌더링 부문', lines: [
-    L('물리 기반 재질 계측 (PBR)', 'Red Nebula'), L('이방성 반사 홈 텍스처 (비닐)', 'Red Nebula'), L('셰이더 프로그램 사전 컴파일 공정', 'Red Nebula'),
-    L('고속 푸리에 변환 해양 스펙트럼 이식', 'Red Nebula'), L('전방 산란 대기 모델 연동', 'Red Nebula'), L('스트로브 다중 노출 합성', 'Red Nebula'),
-    L('분필 입자 분포와 지우개 마찰 계수', 'Red Nebula'), L('표적 조준선 회전 속도 심의', '위원회 만장일치'),
-  ] },
-  { head: '인공지능 부문', lines: [
-    L('알파베타 가지치기', 'Red Nebula'), L('반복 심화와 전치표 관리 (매우 어려움)', 'Red Nebula'), L('정지 탐색과 수평선 효과 억제', 'Red Nebula'),
-    L('킬러 무브 휴리스틱', 'Red Nebula'), L('레이팅 연동 실수 확률 모델', '피아놀라'), L('Glicko-2 변동성 보정', 'Red Nebula'),
-  ] },
-  { head: '문제집 편찬', lines: [
-    L('그럴듯한 오답 계측', 'Red Nebula'), L('엄격한 경제성 심사', 'Red Nebula'), L('난이도 순위 산정과 단조성 증명', 'Red Nebula'), L('인장 (盲 半 宣 速 三 一) 봉인', 'Red Nebula'),
-  ] },
-  { head: '음향 부문', lines: [
-    L('오리지널 스코어 작곡', 'Red Nebula'), L('효과음 실시간 합성 (전 곡목)', 'Red Nebula'), L('축음기 태엽 감쇠 곡선', 'Red Nebula'), L('비닐 표면 잡음 대역 통과 설계', 'Red Nebula'),
-  ] },
-  { head: '네트워크 부문', lines: [
-    L('서버 권위 대국 동기화', 'Red Nebula'), L('피셔 시계 계시', 'Red Nebula'), L('매칭 요람 설계', 'Red Nebula'), L('자동인형 피아놀라', '스스로 출연'),
-  ] },
-  { head: '보안', lines: [L('제3자 모형 AES-GCM 봉인', 'Red Nebula')] },
+  { head: 'Directed by', lines: [N('Red Nebula')] },
+  { head: 'Written and Designed by', lines: [N('Red Nebula')] },
+  { head: 'Original Score Composed by', lines: [N('Red Nebula')] },
+  { head: 'Executive Producers', lines: [N('Red Nebula'), N('레드 네뷸라')] },
+  { head: 'Lead Game Designer', lines: [N('Red Nebula')] },
+  { head: 'Rules and Balance', lines: team('Rules Architect', 'Balance Analyst', 'Bot Self-Play Measurement', 'Endgame Collapse Design', 'Home Wall Design') },
+  { head: 'Physics', lines: team('Relativistic Kinematics', 'Event-Driven Collision Integrator', 'Lorentz Factor Verification', 'Momentum Conservation Audit', 'Knight Landing Shockwave Model', 'Cushion Reflection Geometry', 'Rigid Body Dynamics') },
+  { head: 'Problem Book', lines: team('Search-Based Problem Generation', 'Quality-Diversity Archive', 'Human Solver Model', 'Deceptiveness Measurement', 'Difficulty Calibration') },
+  { head: 'Artificial Intelligence', lines: team('Alpha-Beta Search', 'Transposition Tables', 'Quiescence Search', 'Automaton Pianola') },
+  { head: 'Rendering', lines: team('Lighting and Look Development', 'Physically Based Materials', 'Shader Engineering', 'Volumetric Clouds Integration', 'Ocean Spectrum Port', 'Strobe Photography', 'Chalk and Lettering') },
+  { head: 'Machinery', lines: team('Involute Gear Design', 'Lift and Machine Hall', 'Wall Ratchet Mechanism', 'Mill Engine Rigging') },
+  { head: 'Sound', lines: team('Sound Design', 'Real-Time Synthesis', 'Gramophone and Vinyl Simulation', 'Mix and Mastering') },
+  { head: 'Interface', lines: team('User Interface Design', 'Typography', 'Experiment Notebook', 'Workshop') },
+  { head: 'Network', lines: team('Server Architecture', 'Ranked Matchmaking', 'Rating Systems') },
+  { head: 'Quality Assurance', lines: team('Test Engineering', 'Engine Oracle Verification', 'Problem Proofs', 'Performance') },
+  { head: 'Cast', lines: [L('The White King', 'as himself'), L('The Black King', 'as himself'), L('The Queens', 'as themselves'), L('The Rooks, Bishops, Knights', 'as themselves'), L('Sixteen Pawns', 'as themselves'), L('Sixteen Walls', 'in hiding')] },
   { head: 'Original Soundtrack', lines: [
     N('衝'), N('The First Law'), N('Drift'), N('Nocturne'), N('Absolute Zero'), N('Inertia'), N('Beyond Causality'),
     N('Lights Out'), N('Gambit'), N('Sudden Death'), N('Checkmate'), N('Rematch'), N('Paradox'), N('After the Last Move'),
+    Q('Written, performed and produced by Red Nebula'),
   ] },
   ...LICENCES,
-  { head: '촬영 협조', lines: [N('실험실의 백열등 (2700 K)'), N('달빛 구름 위의 대리석 단'), N('해 질 녘의 바다'), N('오로라 아래의 얼음'), N('지하 기계실의 모든 톱니')] },
-  HUMOUR,
-  { lines: [Q('이 작품은 실제 체스와 관련이 있으며, 등장하는 기물은 모두 실존합니다.'), Q('촬영 중 판 밖으로 떨어진 기물은 모두 다음 판에 복귀했습니다.')] },
+  { head: 'Filmed on Location', lines: [N('The Night Laboratory'), N('Above the Clouds by Moonlight'), N('The Sea at Dusk'), N('The Aurora Ice Field'), N('In Orbit'), N('WR 104'), N('The Machine Hall')] },
+  { head: 'Special Thanks', lines: [N('Isaac Newton'), N('Hendrik Lorentz'), N('Albert Einstein'), N('Harold Edgerton'), N('every player who reached this line')] },
+  { lines: [Q('No pieces were harmed in the making of this game. All of them returned for the next one.')] },
+  { lines: [Q('© 2026 Red Nebula. All rights reserved.')] },
   YOU,
 ]
+
+// ── studio cards before the roll: invented houses (none of them a real company), drawn as their own marks ──
+const STUDIOS: { name: string; sub: string; svg: string }[] = [
+  { name: 'RED NEBULA', sub: 'presents', svg: '<svg viewBox="-60 -60 120 120" width="120" height="120"><defs><radialGradient id="rn" cx="0" cy="0" r="1"><stop offset="0" stop-color="#ffb0a0"/><stop offset=".45" stop-color="#d23a2a"/><stop offset="1" stop-color="#2a0808" stop-opacity="0"/></radialGradient></defs><circle r="56" fill="url(#rn)"/><circle r="30" fill="none" stroke="#f3d6b0" stroke-width="1.2"/><path d="M-44 0 A44 18 -20 0 0 44 0" fill="none" stroke="#f3d6b0" stroke-width=".8" opacity=".7"/></svg>' },
+  { name: 'MOMENTUM HOUSE', sub: 'in association with', svg: '<svg viewBox="-60 -60 120 120" width="110" height="110"><circle r="50" fill="none" stroke="#c9a35a" stroke-width="3"/><circle r="40" fill="none" stroke="#c9a35a" stroke-width="1"/><path d="M-28 10 L22 10 M10 -2 L24 10 L10 22" stroke="#e8d3a8" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><text y="-18" text-anchor="middle" font-family="Georgia,serif" font-size="16" fill="#e8d3a8">p = γmv</text></svg>' },
+  { name: 'THE NIGHT LABORATORY', sub: 'a production of', svg: '<svg viewBox="-60 -60 120 120" width="110" height="110"><path d="M-20 -48 L20 -48 L12 -36 L12 -6 L40 40 Q42 48 34 48 L-34 48 Q-42 48 -40 40 L-12 -6 L-12 -36 Z" fill="none" stroke="#9fd8ff" stroke-width="2.4"/><path d="M-30 30 L30 30" stroke="#9fd8ff" stroke-width="1"/><circle cx="-6" cy="18" r="3" fill="#9fd8ff"/><circle cx="8" cy="8" r="2" fill="#9fd8ff"/><circle cx="2" cy="26" r="2.4" fill="#9fd8ff"/></svg>' },
+  { name: 'SEVENTH RANK PICTURES', sub: '', svg: '<svg viewBox="-60 -60 120 120" width="110" height="110"><rect x="-48" y="-48" width="96" height="96" fill="none" stroke="#e0bd78" stroke-width="2"/>' + Array.from({ length: 8 }, (_, i) => '<rect x="' + (-48 + i * 12) + '" y="' + (i % 2 ? -12 : 0) + '" width="12" height="12" fill="#e0bd78" opacity="' + (i % 2 ? .9 : .35) + '"/>').join('') + '<text y="36" text-anchor="middle" font-family="Georgia,serif" font-size="22" fill="#e0bd78">VII</text></svg>' },
+]
+/** The studio cards, one after another on black, as a film opens its closing reel. Resolves when they are done. */
+export function studioCards(host: HTMLElement, alive: () => boolean): Promise<void> {
+  const el = document.createElement('div'); el.className = 'studio'; host.append(el)
+  return (async () => {
+    for (const st of STUDIOS) {
+      if (!alive()) break
+      el.innerHTML = '<div class="st-card">' + (st.sub ? '<small>' + st.sub + '</small>' : '') + st.svg + '<b>' + st.name + '</b></div>'
+      const c = el.firstElementChild as HTMLElement
+      await gsap.fromTo(c, { opacity: 0, scale: .97, filter: 'blur(6px)' }, { opacity: 1, scale: 1, filter: 'blur(0px)', duration: 1.6, ease: 'power2.out' })
+      await new Promise(r => setTimeout(r, 1700))
+      await gsap.to(c, { opacity: 0, duration: 1.1, ease: 'power2.in' })
+    }
+    el.remove()
+  })()
+}
 
 export interface Roll { el: HTMLElement; stop(): void; done: Promise<void> }
 const turned = new WeakMap<HTMLElement, { n: number; to: number }>()
@@ -108,8 +130,8 @@ export function roll(host: HTMLElement, sections: Section[], o: { kind: 'window'
   const lines = [...track.querySelectorAll<HTMLElement>('.ct')]
   for (const t of lines) if (burned.has(t.textContent ?? '')) t.classList.add('grad')
   let featDone = lines.every(t => t.classList.contains('grad'))
-  // ── the easter egg ──
-  track.addEventListener('click', e => {
+  // ── the easter egg (the ending's roll only; the credits window is for reading) ──
+  if (o.kind === 'ending') track.addEventListener('click', e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('.ct'); if (!t) return
     const st = turned.get(t) ?? { n: 0, to: 0 }; st.n++; st.to += 360; turned.set(t, st)
     gsap.to(t, { rotationY: st.to, duration: .75, ease: 'power3.out', transformPerspective: 500, overwrite: true })
@@ -129,13 +151,13 @@ export function roll(host: HTMLElement, sections: Section[], o: { kind: 'window'
   const frame = (now: number) => {
     if (stopped) return
     const dt = Math.min(.1, (now - last) / 1000); last = now
-    if (!hold) y -= speed() * dt
+    y -= speed() * dt * (hold ? .3 : 1) // under the hand it slows to a reading pace (it never stops)
     if (y < -H()) { if (o.kind === 'window') y = start(); else { track.style.transform = `translateY(${-H()}px)`; resolve(); return } }
     track.style.transform = `translateY(${y.toFixed(1)}px)`
     raf = requestAnimationFrame(frame)
   }
   raf = requestAnimationFrame(frame)
-  // the window can be read at your own pace: hovering holds it, the wheel scrolls it
+  // the window can be read at your own pace: hovering slows it, the wheel scrolls it
   if (o.kind === 'window') {
     el.addEventListener('pointerenter', () => { hold = true }); el.addEventListener('pointerleave', () => { hold = false })
     el.addEventListener('wheel', e => { e.preventDefault(); y = Math.max(-H(), Math.min(start(), y - e.deltaY * .6)) }, { passive: false })
