@@ -30,6 +30,8 @@ export interface Puzzle {
   theme?: string
   /** Plausible first moves that fail (tries) */
   tries?: number
+  /** v1.7: the key idea in words, shown once it is solved (every problem has its own; compose.ts) */
+  key?: string
 }
 
 /** Seals in force at each tier (cumulative where they can combine). */
@@ -71,6 +73,14 @@ export function addTally(t: Tally, out: Outcome): Tally {
 /** Ids of the pieces a target goal names (they keep their FEN ids: side+kind+square). */
 export function targetIds(start: Pos, g: Goal): string[] {
   return g.type === 'target' ? g.squares.map(s => start.board[s]!.id) : []
+}
+/** Does a target goal need a mark on the board? Only when the kind does not already say which piece: some black
+ *  piece that is not a target has the same kind as a target. (A lone black knight is "the black knight"; one of two
+ *  black rooks needs pointing at.) v1.7: marks that say nothing new are noise, and noise teaches players to ignore marks. */
+export function targetsNeedMark(start: Pos, g: Goal): boolean {
+  if (g.type !== 'target') return false
+  const kinds = new Set(g.squares.map(s => start.board[s]!.kind))
+  return start.board.some((p, s) => !!p && p.side === 'b' && !g.squares.includes(s) && kinds.has(p.kind))
 }
 export function achieved(start: Pos, g: Goal, t: Tally): boolean {
   if (g.type === 'mate') return false

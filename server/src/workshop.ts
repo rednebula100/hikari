@@ -86,7 +86,7 @@ export function workshop(app: Application) {
     if (!u || !u.google) return fail(res, 401, 'Google 계정으로 로그인해야 올릴 수 있습니다')
     const b = req.body as Partial<WorkDraft>
     const d: WorkDraft = { name: clean(b.name, LIMITS.name[1]), desc: clean(b.desc, LIMITS.desc), stars: Math.round(Number(b.stars)), rule: b.rule === 'classic' ? 'classic' : 'clash',
-      fen: clean(b.fen, 120), goal: b.goal as WorkDraft['goal'], depth: Math.round(Number(b.depth)), solution: Array.isArray(b.solution) ? b.solution.map(x => clean(x, 6)).slice(0, 3) : [],
+      fen: clean(b.fen, 120), goal: b.goal as WorkDraft['goal'], depth: Math.round(Number(b.depth)), solution: Array.isArray(b.solution) ? b.solution.map(x => clean(x, 8)).slice(0, 3) : [],
       thumb: typeof b.thumb === 'string' && b.thumb.startsWith('data:image/') && b.thumb.length < LIMITS.thumb * 1.4 ? b.thumb : undefined }
     const bad = problems(d); if (bad.length) return fail(res, 400, bad[0])
     if (!solves(d, d.solution)) return fail(res, 400, '만든 사람의 해답이 문제를 풀지 못합니다. 시험 풀이를 다시 하세요')
@@ -106,7 +106,7 @@ export function workshop(app: Application) {
   })
   app.post('/works/:id/solve', async (req, res) => {
     const w = await store.get(String(req.params.id)); if (!w) return fail(res, 404, '없는 작품입니다')
-    const moves = Array.isArray(req.body?.moves) ? (req.body.moves as unknown[]).map(x => clean(x, 6)) : []
+    const moves = Array.isArray(req.body?.moves) ? (req.body.moves as unknown[]).map(x => clean(x, 8)) : []
     if (!solves(w, moves)) return fail(res, 400, '이 수순은 풀이가 아닙니다')
     const u = await who(req), id = u?.uid ?? 'g-' + clean(req.body?.guest, 32)
     const after = await store.patch(w.id, x => { x.stats.tries++; if (!x.solvers.includes(id)) { x.solvers.push(id); x.stats.solves++ } })

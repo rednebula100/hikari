@@ -26,6 +26,7 @@ import { INK } from '../render/ink';
 import { roll, WINDOW_ROLL, ENDING_ROLL, studioCards, type Roll } from './credits';
 import { feats, FEATS, type FeatId } from './feats';
 import { wallet, PAY } from './wallet';
+import { Purse } from './coins';
 import { CATALOG, type Item } from '../content/catalog';
 import { Workshop } from './workshop';
 import { markHtml } from './workshop';
@@ -37,7 +38,7 @@ import { SERVER_URL } from '../online/net';
 import { configured as netConfigured, connect as netConnect, disconnect as netDisconnect, onNet, netState, onQueue, queueState, queue, unqueue, serverNow, onMatched, resumable, resume, type MatchEvents, type NetState, type Match, type MatchSync, type Moved, type MatchEnd, type ClockSnap } from '../online/net';
 import { intro } from './intro';
 import { ENTRIES, GROUPS, RARITY, byId, detect, newTally, type GameTally } from '../content/codex';
-import { targetMoves, targetStep, emptyTally, addTally, achieved, findMove, declRoutes, type Decl, mated, defend, uci, type Puzzle, type Seal, type Tally, type Goal } from '../content/puzzle';
+import { targetMoves, targetStep, emptyTally, addTally, achieved, targetIds, targetsNeedMark, findMove, declRoutes, type Decl, mated, defend, uci, type Puzzle, type Seal, type Tally, type Goal } from '../content/puzzle';
 import BOOK from '../content/puzzles.json';
 
 const PUZZLES = BOOK as Puzzle[];
@@ -103,6 +104,8 @@ function think(p: Pos, m: Mode, lvl: Level, hist: string[]): Promise<Move | null
 // ── state ────────────────────────────────────────────────────────────────
 const settings = loadSettings();
 const sound = new Sound(); sound.setVolume(settings.volume); sound.setMuted(settings.muted);
+/** 운동량 p on screen: every reward flies in as coins (coins.ts listens to the wallet) */
+const purse = new Purse(sound);
 // ── music: the scene decides the track; the player crossfades and never restarts the same track ──
 const music = new Music(() => sound.context()); music.setVolume(settings.music); music.setMuted(settings.muted);
 const heard = new Set<number>((() => { try { return JSON.parse(store.get('v1:ost') || '[1]') as number[]; } catch { return [1]; } })());
@@ -158,14 +161,15 @@ let exp = 0, expPhase: 'ask' | 'do' | 'explain' = 'do';
 // A rewritten problem book: records keyed by problem number would point at other problems, so they start over. What a
 // player earned in the old book is not lost: it is kept (v1:book-old), paid for in 운동량 (20 p a solved problem), and
 // a player who had finished the old ★5 keeps the workshop open (feats are granted after the modules below load).
-const BOOK_VERSION = '1.6';
+const BOOK_VERSION = '1.7';
 const legacy = (() => {
   const was = store.get('v1:bookver'); if (was === BOOK_VERSION) return null;
   let old: Progress = {}; try { old = JSON.parse(store.get('v1:book') || '{}'); } catch { /* */ }
   store.set('v1:book-old', JSON.stringify(old)); store.del('v1:book'); store.set('v1:bookver', BOOK_VERSION);
   const solved = Object.values(old).filter(r => r?.solved).length
-  // the old book's ★5 was problems 41..50 (ten a tier)
-  const star5 = Object.entries(old).filter(([id, r]) => Number(id) >= 41 && Number(id) <= 50 && r?.solved).length >= 7
+  // the old book's ★5: problems 39..48 in v1.6 (its ★2 had eight), 41..50 before (ten a tier)
+  const [lo, hi] = was === '1.6' ? [39, 48] : [41, 50]
+  const star5 = Object.entries(old).filter(([id, r]) => Number(id) >= lo && Number(id) <= hi && r?.solved).length >= 7
   return was ? { solved, star5 } : null
 })();
 let book: Progress = loadBook();
@@ -359,7 +363,7 @@ function showTitleMenu(instant: boolean) {
     + row('t-shop', '09', '상점', wallet.balance.toLocaleString() + ' p')
     + row('t-games', '10', '다른 게임', '강화대전')
     + '</div></div>'
-    + '<div class="foot l"><span class="lbl">Red Nebula / v1.6</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
+    + '<div class="foot l"><span class="lbl">Red Nebula / v1.7</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
   $('t-start').onclick = () => { sound.unlock(); if (tutorialDone()) matchSetup(); else { toast('처음이시군요. 실험 노트부터 시작합니다'); controls(); } };
   $('t-book').onclick = () => { sound.unlock(); openBook(); };
   $('t-codex').onclick = () => { sound.unlock(); openCodex(); };
@@ -421,9 +425,10 @@ function wireRows(root: HTMLElement) {
 }
 /** A feat, once: a stamp and a line (held back while the ending runs; the toast is hidden then). */
 function earn(id: FeatId) {
+  purse.from(innerWidth / 2, 84); // a feat's coins come out of its line
   if (!feats.earn(id)) return;
   const f = FEATS.find(x => x.id === id)!;
-  const tell = () => { sound.stamp(); toast('업적 달성. ' + f.name + ': ' + f.desc + (f.reward ? '  +' + f.reward + ' p' : ''), 5200); };
+  const tell = () => { sound.stamp(); toast('업적 달성. ' + f.name + ': ' + f.desc, 5200); }; // the reward itself flies into the purse (coins.ts)
   if (ending) { const t = window.setInterval(() => { if (!ending) { clearInterval(t); tell(); } }, 1000); } else tell();
 }
 let creditRoll: Roll | null = null;
@@ -567,10 +572,10 @@ function targetsOf(from: number): Move[] {
 function drawMarks() {
   if (screen !== 'puzzle' || !puz) return;
   const c = stage.chalk;
-  stage.setTargets(puz.goal.type === 'target' && pz.moves.length === 0 ? puz.goal.squares : []);
+  stage.setTargets(markIds(pz.start, puz.goal)); // bound to the pieces: they stay marked after the first move and let go when they fall
   pz.declared.forEach((u, i) => {
     const d = parseDecl(u), pts = declPts(d), mid = pts.length === 3 ? pts[1] : [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2] as [number, number];
-    c.route(pts, { color: INK.plan, dur: 0, alpha: .9, head: .22 });
+    c.route(pts, { color: INK.plan, dur: 0, alpha: .9 });
     c.text('①②③'[i], [mid[0] + .3, mid[1]], { size: .42, color: INK.plan, dur: 0 });
     // where the declared piece will stand: the next declaration may start from here (a dashed ring, as a plan)
     if (i === pz.declared.length - 1 || !pz.declared.slice(i + 1).some(v => parseDecl(v).from === d.to)) c.circle([X(d.to), Z(d.to)], .45, { color: INK.plan, dash: .09, dur: 0, alpha: .85 });
@@ -582,7 +587,7 @@ function drawMarks() {
     if (k && !declRoute) for (const t of declTargets(pz.from, k)) c.circle([X(t), Z(t)], .1, { color: INK.plan, dur: 0, alpha: .55 });
   }
   if (declRoute) {
-    for (const r of declRoute.list) if (r !== declRoute.list[declRoute.i]) { c.route(declPts(r), { dash: .1, alpha: .32, color: INK.cushion, dur: 0 }); if (r.via !== undefined) c.circle([X(r.via), Z(r.via)], .3, { dur: 0, alpha: .55, color: INK.cushion, dash: .07 }); }
+    for (const r of declRoute.list) if (r !== declRoute.list[declRoute.i]) c.route(declPts(r), { dash: .1, alpha: .32, color: INK.plan, dur: 0, end: 'none' });
     c.route(declPts(declRoute.list[declRoute.i]), { color: INK.plan, dur: 0, alpha: .9, dash: .12 });
     c.circle([X(declRoute.list[declRoute.i].to), Z(declRoute.list[declRoute.i].to)], .42, { color: INK.plan, dur: 0 });
   }
@@ -595,7 +600,9 @@ function declTargets(from: number, k: Kind) { const t: number[] = []; for (let s
 /** A bishop with more than one way to its square: the routes on offer while the player chooses. */
 let declRoute: { list: Decl[]; i: number } | null = null;
 function drawSelection() {
-  const c = stage.chalk; c.clearNow(); drawMarks(); pending = null; routes = []; hoverRing = -1; rings.clear();
+  // rub out the interaction layers only: a move's own chalk ('play') lives and fades by its own owner (Chalk.own)
+  const c = stage.chalk; for (const t of ['', 'hover', 'target', 'pre', 'alt']) c.remove(t); stage.air.release('pre');
+  drawMarks(); pending = null; routes = []; hoverRing = -1; rings.clear();
   if (selected < 0) return;
   c.circle([X(selected), Z(selected)], .44, { dur: 140, alpha: .9, color: INK.plain });
   const physical = screen === 'puzzle' || mode === 'clash';
@@ -610,7 +617,7 @@ function drawSelection() {
       // quiet square: a dot that grows with the run-up speed you would arrive with
       const slider = m.kind === 'b' || m.kind === 'r' || m.kind === 'q';
       c.dot(at, slider && physical ? .07 + .07 * runSpeed(run) / C : .09, { alpha: .75 });
-      if (m.via !== undefined) c.circle(at, .2, { dur: 0, alpha: .6, color: INK.cushion, dash: .06, width: .04 });
+      if (m.via !== undefined) c.tick(at, .11, [X(m.via), Z(m.via)], { dur: 0, alpha: .75 });
       continue;
     }
     if (!physical) { c.circle(at, .47, { dur: 90, alpha: .8, color: INK.gain }); rings.set(m.to, { color: INK.gain }); continue; }
@@ -620,7 +627,7 @@ function drawSelection() {
     const color = !reveal ? INK.push : mine ? INK.loss : foes ? INK.gain : INK.push;
     if (m.kind === 'n' && !r?.out.clash) { // a knight lands: ring and cross
       c.circle(at, .47, { dur: 90, alpha: .9, color }); c.cross(at, .13, { dur: 70, alpha: .85, color });
-      rings.set(m.to, { color, label: '짓밟기' }); continue;
+      rings.set(m.to, { color }); continue;
     }
     const cl = r?.out.clash, p = cl ? momentum(MASS[m.kind], cl.speed) : 0;
     // the gauge: a faint full track, and from 12 o'clock (as you sit) clockwise an arc as long as the blow is heavy
@@ -629,14 +636,13 @@ function drawSelection() {
     c.circle(at, radius, { dur: 160, alpha: .95, color, sweep, start: c.up });
     if (reveal && foes) c.spikes(at, radius, foes, .15, { dur: 60, delay: 120, color: INK.gain, alpha: .95 });
     if (reveal && mine) c.spikes(at, radius, mine, .15, { dur: 60, delay: 120, color: INK.loss, alpha: .95, at: c.up + Math.PI });
-    if (m.via !== undefined) c.circle(at, radius - .06, { dur: 90, alpha: .55, color: INK.cushion, dash: .08, width: .035 });
-    const fell = reveal && (foes || mine) ? '  ' + [foes ? '상대 ' + foes : '', mine ? '내 기물 ' + mine : ''].filter(Boolean).join(' / ') + ' 낙하' : '';
-    rings.set(m.to, { color, label: 'p ' + p.toFixed(1) + fell });
+    if (m.via !== undefined) c.tick(at, radius, [X(m.via), Z(m.via)], { dur: 60, delay: 100, alpha: .95, color });
+    rings.set(m.to, { color });
   }
   if (!store.get('v1:legend') && screen !== 'title') { store.set('v1:legend', '1'); toast('점은 그냥 갈 수 있는 칸(클수록 빨리 도착), 고리는 충돌입니다. 고리가 그려진 길이가 충격량이고, 산호색은 상대가, 청색은 내 기물이 떨어진다는 뜻입니다', 6400); }
 }
 /** what each collision ring means, for the hover note */
-const rings = new Map<number, { color: string; label?: string }>();
+const rings = new Map<number, { color: string }>();
 /** Hover adds a thin outer ring and the blow's numbers beside it, drawn at once (an animated ring cut short by the
  *  moving pointer used to look like a random amount of circle). Nothing else is redrawn. */
 let hoverRing = -1;
@@ -652,9 +658,8 @@ function onHover(sq: number) {
   const info = rings.get(want), at: [number, number] = [X(want), Z(want)];
   c.layer = 'hover';
   c.circle(at, .6, { dur: 0, alpha: .75, color: info?.color ?? INK.plain, width: .035 });
-  if (info?.label) c.text(info.label, [at[0], at[1] + (c.seat === 'w' ? -.78 : .78)], { size: .36, dur: 0, color: info.color, alpha: 1 });
   // a cushion shot shows where it bends before it is clicked
-  for (const m of targetsOf(selected).filter(m => m.to === want && m.via !== undefined && (!m.promo || m.promo === 'q'))) c.route(routePts(m), { dash: .1, alpha: .5, color: INK.cushion, dur: 0 });
+  for (const m of targetsOf(selected).filter(m => m.to === want && m.via !== undefined && (!m.promo || m.promo === 'q'))) c.route(routePts(m), { dash: .1, alpha: .5, color: INK.plain, dur: 0, end: 'none' });
   c.layer = '';
 }
 /** A move's path on the board: straight, or bent at the rim where a bishop's cushion shot rebounds. */
@@ -667,8 +672,7 @@ function drawRoutes() {
   c.layer = 'alt';
   for (const r of routes) {
     if (r === pending) continue;
-    c.route(routePts(r), { dash: .1, alpha: .32, color: INK.cushion, dur: 120 });
-    c.circle([X(r.via!), Z(r.via!)], .3, { dur: 120, alpha: .55, color: INK.cushion, dash: .07 });
+    c.route(routePts(r), { dash: .1, alpha: .32, color: INK.plain, dur: 120, end: 'none' });
   }
   c.layer = '';
   if (!routesTaught) { routesTaught = true; toast('길이 두 갈래입니다. 흐린 길의 꺾이는 칸을 누르거나 Tab, 마우스 휠로 바꿀 수 있습니다', 4200); }
@@ -682,15 +686,16 @@ function preview(m: Move) {
   c.remove('hover'); hoverRing = -1;
   // the clicked target keeps a ring; the preview grows out of the two rings
   c.remove('target'); c.layer = 'target'; c.circle([X(m.to), Z(m.to)], .6, { dur: 0, alpha: .9, color: rings.get(m.to)?.color ?? INK.plain, width: .05 }); c.layer = '';
-  const quiet = () => { c.remove('pre'); c.layer = 'pre'; c.tempo = 2.4; c.route(routePts(m), { dash: .12, alpha: .8, dur: 160 }); c.tempo = 1; c.layer = ''; };
+  const quiet = () => { const o = c.own('pre', 0); c.tempo = 2.4; c.as(o, () => c.route(routePts(m), { dash: .12, alpha: .8, dur: 160 })); c.tempo = 1; };
   // the equations only appear with the aiming chalk on: if it was switched off (A), say so once instead of failing silently
   if (!aimOn) { if (!aimHinted) { aimHinted = true; toast('조준 판서가 꺼져 있어 공식이 보이지 않습니다. A 키로 켤 수 있습니다', 3600); } return quiet(); }
   if (screen === 'puzzle' && puz) {
     const s = puz.seals;
     if (s.includes('盲') || puz.goal.type === 'mate') return quiet();
     sketch(stage.chalk, pos, m, 'clash', { half: s.includes('半'), classical: s.includes('速') });
+    if (!s.includes('半')) stage.airPreview(pos, m, 'clash', s.includes('速'));
   } else if (screen === 'lesson' && lessonBlind()) return quiet();
-  else sketch(stage.chalk, pos, m, mode);
+  else { sketch(stage.chalk, pos, m, mode); if (mode === 'clash') stage.airPreview(pos, m, mode); }
 }
 async function onSquare(sq: number, button: number) {
   if (variant === 'flick' && screen === 'play') return; // pieces are flicked, not moved
@@ -1055,7 +1060,7 @@ function experiment(i: number) {
 function resetLesson() {
   const l = lesson();
   resetBoard(l.fen); lessonStart = pos; lessonTally = emptyTally(); lessonMoves = 0; busy = false;
-  if (l.goal.type === 'target') stage.setTargets(l.goal.squares);
+  stage.setTargets(l.goal.type === 'target' ? markIds(lessonStart, l.goal) : []);
   showHints();
 }
 function tourSeen(k: Kind) {
@@ -1149,7 +1154,10 @@ function legendIcon(k: string) {
     case 'gain': return svg(ring(INK.gain, .8) + '<path d="M0 -10 V-12.5" stroke="' + INK.gain + '" stroke-width="2.2" stroke-linecap="round"/>');
     case 'loss': return svg(ring(INK.loss, .45) + '<path d="M0 10 V12.5" stroke="' + INK.loss + '" stroke-width="2.2" stroke-linecap="round"/>');
     case 'stomp': return svg('<circle r="9" fill="none" stroke="' + INK.gain + '" stroke-width="2"/><path d="M-4 -4 L4 4 M4 -4 L-4 4" stroke="' + INK.gain + '" stroke-width="2" stroke-linecap="round"/>');
-    case 'cushion': return svg('<path d="M-10 8 L-2 -6 L8 6" fill="none" stroke="' + INK.cushion + '" stroke-width="2" stroke-dasharray="3 2.4"/><circle cx="-2" cy="-6" r="2.4" fill="none" stroke="' + INK.cushion + '" stroke-width="1.4"/>');
+    case 'cushion': return svg('<path d="M-10 8 L-2 -6 L8 6" fill="none" stroke="' + INK.gain + '" stroke-width="2"/><path d="M-2 -6 L-2 -10" stroke="' + INK.gain + '" stroke-width="1.6" stroke-linecap="round"/>');
+    case 'arrow': return svg('<path d="M-10 0 H4" stroke="' + INK.push + '" stroke-width="2" stroke-linecap="round"/><path d="M10 0 L3 -4 L4.6 0 L3 4 Z" fill="' + INK.push + '"/>');
+    case 'fall': return svg('<path d="M-11 0 H3" stroke="' + INK.gain + '" stroke-width="2" stroke-linecap="round"/><path d="M5 -4 L11 4 M11 -4 L5 4" stroke="' + INK.gain + '" stroke-width="2" stroke-linecap="round"/>');
+    case 'lane': return svg('<path d="M-11 -3 H6" stroke="' + INK.plain + '" stroke-width="2" stroke-linecap="round"/><path d="M11 -3 L5 -6.5 L5 .5 Z" fill="' + INK.plain + '"/><path d="M8 3.5 H-6" stroke="' + INK.push + '" stroke-width="2" stroke-linecap="round"/><path d="M-11 3.5 L-5 0 L-5 7 Z" fill="' + INK.push + '"/>');
     case 'hover': return svg('<circle r="10.5" fill="none" stroke="' + INK.push + '" stroke-width="1.1"/>' + ring(INK.push, .62, 1.6));
     case 'target': return svg('<circle r="8" fill="none" stroke="#ff5b46" stroke-width="2" stroke-dasharray="10.5 2"/><path d="M0 -11 V-5 M0 11 V5 M-11 0 H-5 M11 0 H5" stroke="#ff5b46" stroke-width="1.6"/><circle r="1.4" fill="#ff5b46"/>');
     case 'wall': return svg('<text x="-7" y="5" font-size="13" font-weight="700" fill="#e0bd78" font-family="serif">2</text><text x="3" y="5" font-size="13" font-weight="700" fill="#d2483a" font-family="serif">0</text>');
@@ -1164,9 +1172,12 @@ const LEGEND: [string, string, string][] = [
   ['gain', '산호색 고리', '상대 기물이 떨어집니다. 위쪽 가시 하나가 한 개'],
   ['loss', '청색 고리', '내 기물도 떨어집니다. 아래쪽 가시 하나가 한 개'],
   ['stomp', '고리와 ×', '나이트가 내려앉아 짓밟는 칸'],
-  ['cushion', '민트 점선', '비숍이 가장자리에 한 번 튕기는 쿠션 길'],
-  ['hover', '마우스를 올리면', '바깥 고리와 충격량 숫자. 한 번 누르면 결과가 판서되고, 한 번 더 누르면 둡니다'],
-  ['target', '붉은 조준경', '당구 문제의 표적'],
+  ['cushion', '꺾인 선과 눈금', '가장자리에 한 번 튕기는 쿠션 길. 색은 다른 선처럼 결과를 뜻합니다'],
+  ['arrow', '화살표', '부딪친 뒤 그 기물이 멈추는 곳. 호박색은 밀려나도 판에 남는다는 뜻입니다'],
+  ['fall', '끝의 ×', '그 기물이 판 밖으로 떨어집니다'],
+  ['lane', '나란한 화살표', '한 줄에서 여러 기물이 움직이면 겹치지 않게 나란히 그립니다. 가운데가 돌진입니다'],
+  ['hover', '마우스를 올리면', '바깥 고리. 한 번 누르면 결과가 판서되고, 한 번 더 누르면 둡니다'],
+  ['target', '붉은 조준경', '같은 종류의 흑 기물이 여럿일 때 어느 것이 표적인지 가리킵니다. 기물을 따라다니고, 떨어지면 풀립니다'],
   ['wall', '첫 줄 모서리의 숫자', '성벽의 상태. 2 온전, 1 금 감, 0 무너짐'],
   ['plan', '금색 화살표', '실험 노트가 권하는 수, 선언(宣)한 계획'],
 ];
@@ -1180,7 +1191,7 @@ const workshop = new Workshop({
     screen = 'workshop'; puz = null; workPlay = null; selected = -1;
     $('hud').hidden = true; $('pcard').hidden = true; $('tape').hidden = true;
     if (stage.world !== 'lab') void goWorld('lab', false);
-    pos = fromFen(fen); stage.chalk.clearNow(); stage.sync(pos); stage.setTargets(targets);
+    pos = fromFen(fen); stage.chalk.clearNow(); stage.sync(pos); stage.setTargets(targets.flatMap(s => pos.board[s] ? [pos.board[s]!.id] : [])); // the editor always shows its marks
     stage.resetCamera(); stage.aimX = 0; stage.aimZ = -.4; stage.camLocked = false;
   },
   play: (w, done) => {
@@ -1250,14 +1261,19 @@ const tierNeed = (t: number) => Math.min(7, Math.max(1, PUZZLES.filter(p => p.ti
 function tierOpen(t: number) { return t === 1 || tierSolved(t - 1) >= tierNeed(t - 1) || store.get('v1:allopen') === '1'; }
 /** Korean particle after a word: 을/를, 과/와 (by whether the last syllable has a final consonant). */
 const josa = (w: string, withF: string, without: string) => { const c = w.charCodeAt(w.length - 1); return w + ((c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28) ? withF : without); };
+/** The pieces a target goal points at with a reticle: none when the kind alone names them (see targetsNeedMark). */
+const markIds = (start: Pos, g: Goal) => g.type === 'target' && targetsNeedMark(start, g) ? targetIds(start, g) : [];
 function goalText(p: Puzzle): string {
   const n = ['', '한 수로', '두 수로', '세 수로'][p.depth];
   if (p.goal.type === 'mate') return (p.depth === 1 ? '1수' : '2수') + ' 메이트. 흑 킹을 잡거나 체크메이트하세요';
   const keep = p.goal.keep ? ' 백 기물은 하나도 잃으면 안 됩니다.' : '';
   if (p.goal.type === 'drop') return n + ' 흑 기물 ' + p.goal.n + '개를 잡으세요.' + keep;
-  const st = fromFen(p.fen), names = p.goal.squares.map(s => '흑 ' + KO[st.board[s]!.kind]);
+  const st = fromFen(p.fen), mark = targetsNeedMark(st, p.goal);
+  // the reticle only when the kind does not say which piece; otherwise the words name them (흑 룩 둘, 흑 나이트)
+  const count = new Map<Kind, number>(); for (const s of p.goal.squares) { const k = st.board[s]!.kind; count.set(k, (count.get(k) ?? 0) + 1); }
+  const names = mark ? p.goal.squares.map(s => '흑 ' + KO[st.board[s]!.kind]) : [...count].map(([k, c]) => '흑 ' + KO[k] + (c > 1 ? ' ' + ['', '', '둘', '셋', '넷'][c] : ''));
   const list = names.length > 1 ? josa(names[0], '과', '와') + ' ' + names.slice(1).join(' ') : names[0];
-  return n + ' 표시한 ' + josa(list, '을', '를') + ' 잡으세요.' + keep;
+  return (mark ? '조준경이 가리키는 ' : '') + josa(list, '을', '를') + ' ' + n + ' 잡으세요.' + keep;
 }
 function stepText() {
   if (!puz) return '';
@@ -1305,6 +1321,7 @@ function renderCard() {
   $('pcard').innerHTML = '<div class="ph"><span class="lbl">No. ' + pad(p.id) + '</span>' + stars(p.tier) + '</div><div class="pb">'
     + (p.name ? '<div class="pname">' + p.name + '</div>' : '') + '<div class="goal">' + goalText(p) + '</div>'
     + '<div class="seals">' + (p.seals.length ? p.seals.map(s => sealChip(s)).join('') : '<span class="lbl">제약 없음</span>') + '</div>'
+    + (r?.solved && p.key ? '<div class="key"><span class="lbl">핵심</span>' + esc(p.key) + '</div>' : '') // the idea, in words, only after it is found
     + '<div class="meta"><span class="lbl">' + TIERS[p.tier - 1].star + ' / ' + TIERS[p.tier - 1].cls + '</span><span class="lbl">시도 ' + (r?.tries ?? 0) + (r?.solved ? ' / 解' : '') + '</span></div></div>';
 }
 function renderTape() {
@@ -1424,6 +1441,7 @@ async function solvedPuzzle() {
   if (puz !== p) return;
   if (!r.solved) {
     r.solved = Date.now(); r.first = firstTry; r.img = stage.snapshot(320, 200);
+    purse.from(innerWidth / 2, innerHeight * .5); // out of the solved board
     wallet.add(PAY.problem(p.tier), '문제 ' + pad(p.id) + ' (★' + p.tier + ')');
     if (firstTry && p.tier >= 7) earn('oneshot');
     if (p.depth >= 3) earn('blind3');
@@ -2431,7 +2449,7 @@ function openSettings(back: () => void, anim = true) {
     if (k === 'quality') { const was = settings.quality; settings.quality = v as Quality; stage.setQuality(settings.quality); if ((was === 'ultra') !== (v === 'ultra')) toast('최고 화질 체스 세트는 새로고침하면 적용됩니다', 3000); }
     if (k === 'fps') { settings.fps = v === '1'; stage.showPerf(settings.fps); }
     if (k === 'muted') { settings.muted = v === '1'; sound.setMuted(settings.muted); }
-    if (k === 'aim') { aimOn = settings.aim = v === '1'; $('btn-aim').classList.toggle('on', aimOn); }
+    if (k === 'aim') { aimOn = settings.aim = v === '1'; stage.airOn = aimOn; $('btn-aim').classList.toggle('on', aimOn); }
     if (k === 'intro') settings.intro = v as 'always' | 'first';
     saveSettings(settings); openSettings(back, false);
   });
@@ -2492,8 +2510,8 @@ $('btn-menu').onclick = menu;
 for (const id of ['screen', 'note']) new MutationObserver(() => riders($(id))).observe($(id), { childList: true });
 $('btn-pyr').onclick = () => togglePyramid();
 $('btn-reset').onclick = () => { if (!busy && screen === 'puzzle') resetPuzzle(); };
-$('btn-aim').onclick = () => { aimOn = !aimOn; settings.aim = aimOn; saveSettings(settings); $('btn-aim').classList.toggle('on', aimOn); drawSelection(); };
-$('btn-aim').classList.toggle('on', aimOn);
+$('btn-aim').onclick = () => { aimOn = !aimOn; stage.airOn = aimOn; settings.aim = aimOn; saveSettings(settings); $('btn-aim').classList.toggle('on', aimOn); drawSelection(); };
+$('btn-aim').classList.toggle('on', aimOn); stage.airOn = aimOn;
 $('btn-view').onclick = () => toggleView();
 // a game, not a page: no browser context menu, no dragging images or text out, no Tab walking through the buttons
 const inField = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input, textarea, [contenteditable]');
@@ -2563,7 +2581,7 @@ if (import.meta.env.DEV) Object.assign(window, { shou: {
   pick: (o: number) => (document.querySelector('[data-o="' + o + '"]') as HTMLButtonElement)?.click(),
   setMode: (m: Mode) => { mode = m; }, setVariant: (v: Variant) => { variant = v; }, legal: () => legal(pos, mode), unlockAll: () => store.set('v1:allopen', '1'),
   get book() { return book; }, get codex() { return codex; },
-  load: (fen: string) => { newGame(); resetBoard(fen); },
+  load: (fen: string) => { newGame(); resetBoard(fen); }, wallet, purse,
 } });
 
 // ── developer mode (the telephone, 3757) ─────────────────────────────────
@@ -2576,7 +2594,7 @@ function showAnswer(): string | null {
   for (const [i, u] of (puz.goal.type === 'mate' ? puz.solution.slice(0, 1) : puz.solution).entries()) {
     const m = findMove(puz.goal.type === 'mate' ? legal(p, 'clash') : targetMoves(p), u); if (!m) break;
     const pts: [number, number][] = m.via !== undefined ? [[X(m.from), Z(m.from)], [X(m.via), Z(m.via)], [X(m.to), Z(m.to)]] : [[X(m.from), Z(m.from)], [X(m.to), Z(m.to)]];
-    c.route(pts, { color: '#7fe0b0', dur: 300, delay: i * 400, alpha: .95, head: .24 });
+    c.route(pts, { color: '#7fe0b0', dur: 300, delay: i * 400, alpha: .95 });
     c.text('①②③'[i], [pts[pts.length - 1][0] + .32, pts[pts.length - 1][1] - .3], { size: .4, color: '#7fe0b0', dur: 0, delay: i * 400 });
     ms.push(name(m.from) + '→' + name(m.to) + (m.via !== undefined ? '(' + name(m.via) + ' 쿠션)' : ''));
     if (puz.goal.type !== 'mate') p = targetStep(p, m).pos;

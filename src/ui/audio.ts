@@ -67,6 +67,8 @@ export class Sound {
   lose() { this.tone(60, 2.2, 'sine', .15, { glide: 40 }); }
   /** The pyramid opens: a rising tone. */
   unfold() { this.tone(220, .5, 'sine', .05, { glide: 520 }); }
+  /** a coin reaching the purse: a bright bell a semitone higher for each coin of the run */
+  coin(i: number) { const f = 1568 * Math.pow(2, Math.min(i, 14) / 12); this.tone(f, .16, 'sine', .045); this.tone(f * 2.01, .07, 'triangle', .012); }
   tick() { this.tone(1500, .03, 'sine', .03); }
   /** A wooden piece hitting the table or the brass: louder with speed, deeper with mass. */
   private lastThud = 0;

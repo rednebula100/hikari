@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.7.0. composition: every problem its own idea, a chalk grammar with channels, physics in the air (2026-12-05)
+- **Why the same problems kept coming back** (spec PART IV-c): fixes treated symptoms while five structures stayed:
+  proxies measured instead of the property (book variety by descriptors, not ideas), a validator that shared the
+  generator's notion of a natural move, shared resources without owners (chalk, timers), one channel carrying several
+  meanings (chalk colour), effects bound to the wrong identity or thresholds (reticles on squares, contraction at
+  β > .55). Each now has a rule, a mechanism and a test.
+- **A composed problem book** (docs/DESIGN-v1.7.md): semantic signatures (actor, mechanism, effect and a role found by
+  counterfactual replay for every move), positions compared under the board's symmetries, and a composer that admits
+  a problem only if no other has its idea, its solution or a position within three pieces; every move before the last
+  prepares a later one; a tempting first move fails; a constraint stays only if removing it lets another answer in.
+  Stars in new absolute bands (each doubles; ★2 starts where the old ★3 averaged). Every old problem has a written
+  verdict. The key idea is shown in words once a problem is solved. 100 problems, ten a tier; 98 distinct ideas
+  among 98 target problems (v1.6: 61 among 94); no repeated solution or near position (v1.6: 8 and 111); a problem
+  that moves only one piece 44% (first draft 78%); stars against the held-out model B .98. Three v1.6 problems
+  passed every test and stayed.
+- Fixed: the workshop server cut every move to six characters, so a work whose solution has a cushion
+  (`c2b5@a4`) was refused as wrong.
+- **The chalk, redesigned:** hue says what happens to a body, shape how it moves, the end whether it stops or falls,
+  weight how sure, gold and grey who drew it. Arrows are one stroke with their head; recoils and pushes take their own
+  lanes beside the run-up; falls end in a cross beyond the rim; the end square is the engine's, not a rounding. No
+  words are chalked on the board.
+- **Fixed: chalk that never finished or vanished under the hand.** The last frame was skipped, an erase emptied strokes
+  drawn after it began, and a knight's landing erased the board 900 ms later. Chalk now has owners and generations;
+  timers die with their owner.
+- **Formulas in the air:** β, γ and p = γmv condense beside a previewed blow and compute to the engine's values;
+  Σp = Σp′ at the first contact, velocity addition in a chain, J = Δp at a wall, E = mc² under a stomp. They drift and
+  come apart into motes, never over the line of play.
+- **The target reticle follows the piece** it marks, stays after the first move, opens and fades when the piece
+  falls, and appears only when the kind alone does not say which piece.
+- **Squash and stretch:** a blow compresses a piece along any direction (diagonals too) and it rebounds on a damped
+  spring, scaled by Δv and mass, softly saturated; length contraction eases with speed instead of snapping at a
+  threshold. Each set has its own give (mercury wobbles, nacre is firm). Visual only.
+- **The purse:** rewards burst out as the game's own coins and fly into one display that counts up and stacks runs;
+  feats, problems, wins, discoveries and the shop all go through it.
+- The steam engine stands a little closer and turned toward the board. The shop's wall preview no longer lets an
+  older preview lower the wall under a newer one.
+
 ## 1.6.0. collection: a book found by search, a notebook of experiments, a shop of effects (2026-12-04)
 - **Fixed: 알까기 crumbled at the start.** Dust judged resting pieces as dead inside the board (the flick flag is off
   while a flick resolves). In a flick game only pieces resting off the board vanish.

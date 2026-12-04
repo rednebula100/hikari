@@ -10,3 +10,5 @@ tools/tmp/
 tools/assets/out/
 public/__dev/
 viewer.html
+
+docs/research/*-pool.json

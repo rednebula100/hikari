@@ -4,14 +4,16 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { Lift, OPENING } from './lift';
 import { loadPhone, loadSteam, type SteamEngine } from './props';
 import { loadSet, type ChessSet } from './assets';
-import { Chalk } from './chalk';
+import { Chalk, type Owner } from './chalk';
 import { Debris } from './physics';
 import { latheSet, tableMaterial, boardTheme, tuned, applySpec, specOf, liveStep, type Look, type Part, type MatSpec } from './looks';
 import { skinOf, type Skin } from './skins';
 import { Showcase } from './showcase';
 import { buildWorld, type Built, type WorldId } from './worlds';
 import { C, gamma } from '../engine/collide';
-import { MASS, cheb, file, rank, ringOf, type Outcome, type Pos, type Piece, type Kind, type Side } from '../engine/rules';
+import { Squash } from './squash';
+import { Formulae, fmt } from './formulae';
+import { MASS, make, type Mode, type Move, cheb, file, rank, ringOf, type Outcome, type Pos, type Piece, type Kind, type Side } from '../engine/rules';
 import type { Sound } from '../ui/audio';
 
 export const X = (s: number) => -(file(s) - 3.5);
@@ -32,7 +34,12 @@ export function kelvin(k: number): T.Color {
   return new T.Color().setRGB(c(r), c(g), c(b), T.SRGBColorSpace);
 }
 
+/** Where the mill engine stands beside the table (world x, z of its middle) and how far it is turned from facing the
+ *  board's centre: drawn forward and turned a little so its working side faces the players (owner's sketch, v1.7). */
+const ENGINE = { x: 18.0, z: 1.75, turn: .24 }; // the flywheel stays outside the table opening (r 10.35) that opens for the lift: nearest point 10.6
 export class Stage {
+  /** the owner of the chalk the current move draws (see Chalk.own) */
+  private playInk: Owner = { tag: 'play', gen: 0 };
   readonly renderer: T.WebGLRenderer;
   readonly scene = new T.Scene();
   readonly camera = new T.PerspectiveCamera(34, 1, .05, 900);
@@ -498,33 +505,67 @@ export class Stage {
     });
     return this.reticleTex = { ring, brackets };
   }
-  /** Mark the problem's target squares (none: remove the marks). */
-  setTargets(squares: readonly number[]) {
-    for (const r of this.reticles) this.scene.remove(r);
-    this.reticles = [];
-    if (!squares.length) { this.tickers.delete(this.turnReticles); return; }
-    const tex = this.reticleTextures();
-    const mat = (map: T.Texture) => new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -20 });
-    for (const sq of squares) {
-      const g = new T.Group(); g.position.set(X(sq), this.surface + .02, Z(sq));
-      const ring = new T.Mesh(new T.PlaneGeometry(1.5, 1.5), mat(tex.ring)); ring.rotation.x = -Math.PI / 2; ring.renderOrder = 6; // outside the piece's base
-      const br = new T.Mesh(new T.PlaneGeometry(1.62, 1.62), mat(tex.brackets)); br.rotation.x = -Math.PI / 2; br.renderOrder = 6;
-      g.add(ring, br); g.userData = { ring, br, t0: performance.now() };
-      this.scene.add(g); this.reticles.push(g);
-    }
+  /**
+   * Mark the problem's target pieces by identity (v1.7). One system for show, follow, release: a reticle is bound to
+   * a piece id, rides with the piece wherever it is pushed, and when the piece leaves the board (falls, is crushed)
+   * the sight opens and fades where it last stood. Calling again with the same ids keeps the running reticles (no
+   * re-lock animation on every redraw); ids no longer listed are released; [] removes all at once.
+   */
+  /** the pieces the reticles are bound to (kept: a piece that is not on the board yet gets its reticle when it lands) */
+  private targetIds: readonly string[] = [];
+  setTargets(ids: readonly string[]) {
+    this.targetIds = ids;
+    if (!ids.length) { for (const r of this.reticles) this.scene.remove(r); this.reticles = []; this.tickers.delete(this.turnReticles); return; }
+    for (const g of this.reticles) if (!ids.includes(g.userData.id) && g.userData.out < 0) g.userData.out = performance.now();
+    this.bindReticles();
     this.tickers.add(this.turnReticles);
   }
+  private onBoard(o: T.Object3D | undefined): o is T.Object3D {
+    return !!o && !!o.parent && o.position.y >= this.surface - .15 && Math.abs(o.position.x) <= 4.2 && Math.abs(o.position.z) <= 4.2;
+  }
+  /** a reticle for every bound piece that stands on the board and has none */
+  private bindReticles() {
+    const tex = this.reticleTextures();
+    const mat = (map: T.Texture) => new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -20 });
+    for (const id of this.targetIds) {
+      if (this.reticles.some(g => g.userData.id === id && g.userData.out < 0)) continue;
+      const o = this.pieces.get(id); if (!this.onBoard(o) || this.released.has(id)) continue;
+      const g = new T.Group(); g.position.set(o.position.x, this.surface + .02, o.position.z);
+      const ring = new T.Mesh(new T.PlaneGeometry(1.5, 1.5), mat(tex.ring)); ring.rotation.x = -Math.PI / 2; ring.renderOrder = 6; // outside the piece's base
+      const br = new T.Mesh(new T.PlaneGeometry(1.62, 1.62), mat(tex.brackets)); br.rotation.x = -Math.PI / 2; br.renderOrder = 6;
+      g.add(ring, br); g.userData = { ring, br, t0: performance.now(), id, out: -1 };
+      this.scene.add(g); this.reticles.push(g);
+    }
+  }
+  /** pieces whose reticle was let go (they fell): never bound again on this board */
+  private released = new Set<string>();
   private turnReticles = (dt: number) => {
     const now = performance.now();
     for (const g of this.reticles) {
-      const { ring, br, t0 } = g.userData as { ring: T.Mesh; br: T.Mesh; t0: number }, age = (now - t0) / 1000;
-      ring.rotation.z -= dt * .9; br.rotation.z += dt * .45; // the sight turns one way, the lock-on frame the other
+      const u = g.userData as { ring: T.Mesh; br: T.Mesh; t0: number; id: string; out: number }, { ring, br } = u, age = (now - u.t0) / 1000;
+      const o = this.pieces.get(u.id);
+      // follow the piece while it stands on the board; the moment it is gone (thrown off, crushed, sinking) let go
+      if (u.out < 0) {
+        if (!this.onBoard(o)) { u.out = now; this.released.add(u.id); }
+        else { g.position.x = o.position.x; g.position.z = o.position.z; }
+      }
+      ring.rotation.z -= dt * (u.out < 0 ? .9 : 3.2); br.rotation.z += dt * .45; // the sight turns one way, the lock-on frame the other
+      if (u.out >= 0) { // released: the brackets spring open, the ring widens, both fade (.55 s)
+        const r = Math.min(1, (now - u.out) / 550), e = 1 - Math.pow(1 - r, 3);
+        br.scale.setScalar(1 + e * .9); ring.scale.setScalar(1 + e * .35);
+        (ring.material as T.MeshBasicMaterial).opacity = .9 * (1 - r); (br.material as T.MeshBasicMaterial).opacity = .9 * (1 - r);
+        continue;
+      }
       const lock = Math.min(1, age / .45), k = 1.6 - .6 * (1 - Math.pow(1 - lock, 3)); // the brackets close in when the mark appears
       br.scale.setScalar(k * (1 + .06 * Math.sin(now / 260)));
       (ring.material as T.MeshBasicMaterial).opacity = .78 + .18 * Math.sin(now / 340);
       (br.material as T.MeshBasicMaterial).opacity = Math.min(1, age / .3) * .9;
     }
-    return this.reticles.length > 0 && !this.reduced;
+    if (this.reticles.length < this.targetIds.length) this.bindReticles(); // a bound piece that has just landed
+    const done = this.reticles.filter(g => g.userData.out >= 0 && now - g.userData.out > 560);
+    for (const g of done) { this.scene.remove(g); (g.children as T.Mesh[]).forEach(m => (m.material as T.Material).dispose()); }
+    if (done.length) this.reticles = this.reticles.filter(g => !done.includes(g));
+    return (this.reticles.length > 0 && (!this.reduced || this.reticles.some(g => g.userData.out >= 0))) || this.reticles.length < this.targetIds.length - this.released.size;
   };
 
   /** Files and ranks engraved into the frame, read like a tournament board: upright for the side the camera sits on. */
@@ -614,18 +655,18 @@ export class Stage {
     // its own lamp, warm and high, finding the brass from the front (no shadows: the board's lamp keeps those). It
     // exists from the start, dark until the engine stands: a light added later changes the light count and every
     // material would be compiled again
-    const engineLamp = new T.SpotLight(0xffb070, 0, 40, .5, .8, 1.4); engineLamp.position.set(12, 14, -6); engineLamp.target.position.set(18.5, 2, 3);
+    const engineLamp = new T.SpotLight(0xffb070, 0, 40, .5, .8, 1.4); engineLamp.position.set(12, 14, -6); engineLamp.target.position.set(ENGINE.x, 2, ENGINE.z);
     this.lab.add(engineLamp, engineLamp.target);
     void loadSteam().then(engine => {
       const obj = engine.obj, rig = new T.Group();
       obj.scale.setScalar(.42); obj.rotation.set(Math.PI, 0, 0); // the CAD file stands upside down
       // beside the table, outside the lift's ring and clear of the blackboard, its working side turned to White's seat
-      rig.add(obj); rig.rotation.y = Math.atan2(18.5, 16) + Math.PI; rig.updateMatrixWorld(true); // turned so the working side (crank, rod, crosshead) is what the players see
+      rig.add(obj); rig.rotation.y = Math.atan2(18.5, 16) + Math.PI + ENGINE.turn; rig.updateMatrixWorld(true); // turned so the working side (crank, rod, crosshead) is what the players see
       // stand it on its foot plane: the face of the base plate it was bolted to (model z = −9.1, the model's up is −z).
       // What reached below that plate (the flywheel's rim, the lower valve chests) goes down into pits in the floor.
       const FOOT = -9.1, all = new T.Box3().setFromObject(obj), mid = all.getCenter(new T.Vector3());
       const footY = new T.Vector3(0, FOOT, 0).applyMatrix4(obj.matrixWorld).y;
-      rig.position.set(18.5 - mid.x, box.min.y - footY, 3 - mid.z); rig.updateMatrixWorld(true);
+      rig.position.set(ENGINE.x - mid.x, box.min.y - footY, ENGINE.z - mid.z); rig.updateMatrixWorld(true);
       const pitMat = new T.MeshStandardMaterial({ color: 0x040302, roughness: 1 });
       for (const [x0, x1, y0, y1] of [[10.4, 26.3, 2.4, 9.2], [-14.2, -2.4, -9.2, -5.4]]) { // model x and y ranges: flywheel, valve chests
         const pit = new T.Mesh(new T.BoxGeometry(x1 - x0, .02, y1 - y0), pitMat);
@@ -683,7 +724,7 @@ export class Stage {
   private model(p: Piece) {
     let m = this.pieces.get(p.id);
     if (m && m.userData.kind !== p.kind) { this.scene.remove(m); m = undefined; }
-    if (!m) { m = this.makePiece(p.kind, p.side); m.userData.id = p.id; this.pieces.set(p.id, m); this.scene.add(m); }
+    if (!m) { m = this.makePiece(p.kind, p.side); Squash.wrap(m); m.userData.id = p.id; this.pieces.set(p.id, m); this.scene.add(m); }
     return m;
   }
   /** Bumped whenever the board is replaced; stale playbacks must not write back. */
@@ -695,7 +736,7 @@ export class Stage {
     if (bump) this.wallSegs.forEach((w, i) => { if (w.up > 0) void this.lowerWall(i, true); });
     this.setWalls(pos.walls);
     if (this.chalk) this.chalk.avoid = pos.board.flatMap((p, s) => p ? [[X(s), Z(s)] as [number, number]] : []);
-    if (bump) { this.flickGame = false; this.setTargets([]); for (const h of this.heat.values()) this.scene.remove(h.mesh); this.heat.clear(); this.epoch++; this.railLight(false, []); this.camOverride = null; this.debris.clear(); this.debris.max = 14; }
+    if (bump) { this.squash.reset(); this.airFx?.clear(); this.released.clear(); this.flickGame = false; this.setTargets([]); for (const h of this.heat.values()) this.scene.remove(h.mesh); this.heat.clear(); this.epoch++; this.railLight(false, []); this.camOverride = null; this.debris.clear(); this.debris.max = 14; }
     const live = new Set<string>();
     pos.board.forEach((p, s) => {
       if (!p) return;
@@ -789,7 +830,9 @@ export class Stage {
     this.cool();
     const m = out.move, mover = before.board[m.from]!;
     const obj = this.model(mover);
-    if (!out.clash) this.chalk.erase(220); // collisions keep the predicted equations until contact
+    // what this move draws belongs to its own owner: a later move or a new selection rubs it out, and its timers die with it
+    this.playInk = this.chalk.own('play', 160);
+    if (!out.clash) this.chalk.erase(220); // only what is on the board now; collisions keep the sketch until contact
     if (out.walls?.length && before.walls && epoch === this.epoch) for (const w of out.walls) void this.raiseWall(w.seg);
     if (out.clash) await this.playClash(before, out);
     else if (out.stomp) await this.playStomp(obj, m.from, m.to, out.stomp.victim);
@@ -797,7 +840,7 @@ export class Stage {
       await this.slide(obj, m.from, m.to);
       const rf = m.flag === 'k' ? m.from + 3 : m.from - 4, rt = m.flag === 'k' ? m.from + 1 : m.from - 1;
       const rook = before.board[rf]; if (rook) await this.slide(this.model(rook), rf, rt);
-    } else if (m.kind === 'n') { await this.hop(obj, m.from, m.to); this.quake(X(m.to), Z(m.to), 6); }
+    } else if (m.kind === 'n') { await this.hop(obj, m.from, m.to); this.squash.hit(obj, null, 2.2, MASS.n); this.quake(X(m.to), Z(m.to), 6); }
     else {
       if (m.via !== undefined) { await this.slide(obj, m.from, m.via); this.sound.clack(4, .4); await this.slide(obj, m.via, m.to); }
       else await this.slide(obj, m.from, m.to);
@@ -816,7 +859,9 @@ export class Stage {
   /** The knight's landing shockwave: neighbours slide one square away, or over the cliff. */
   private async playShock(land: number, list: { id: string; from: number; to: number | null }[]) {
     this.sound.stomp(3); this.flash(new T.Vector3(X(land), this.surface + .2, Z(land)), 5);
-    this.chalk.circle([X(land), Z(land)], .7, { dur: 160, alpha: .5 }); this.chalk.circle([X(land), Z(land)], 1.25, { dur: 260, delay: 60, alpha: .3 });
+    const ink = this.playInk
+    this.chalk.as(ink, () => { this.chalk.circle([X(land), Z(land)], .7, { dur: 160, alpha: .5 }); this.chalk.circle([X(land), Z(land)], 1.25, { dur: 260, delay: 60, alpha: .3 }); });
+    this.chalk.later(ink, 1100, () => this.chalk.eraseOwn(ink, 500));
     await Promise.all(list.map(async x => {
       const o = this.pieces.get(x.id); if (!o) return;
       if (x.to !== null) return this.slide(o, x.from, x.to);
@@ -861,10 +906,13 @@ export class Stage {
       obj.position.set(b.x, y, b.z);
       if (vo) { const sy = Math.min(1, Math.max(flat, (y - this.surface) / vh)); const w = 1 + (1 - sy) * .28; vo.scale.set(w, sy, w); vo.userData.noWobble = true; }
     });
-    this.quake(b.x, b.z, 9);
+    this.quake(b.x, b.z, 9); this.squash.hit(obj, null, 3, MASS.n);
+    if (this.airOn) this.air.emit(b, 'E = mc² = ' + fmt(MASS[victim.kind] * C * C, 0), { life: 2400, hue: '#ffb48a' }); // the crushed piece's rest energy, as heat
     this.sound.stomp(MASS[victim.kind]);
     this.flash(new T.Vector3(X(to), this.surface + .3, Z(to)), 7);
-    this.chalk.circle([X(to), Z(to)], .55, { dur: 160 }); this.chalk.circle([X(to), Z(to)], .85, { dur: 220, delay: 60, alpha: .5 });
+    const ink = this.playInk
+    this.chalk.eraseTag('pre', 300)
+    this.chalk.as(ink, () => { this.chalk.circle([X(to), Z(to)], .55, { dur: 160 }); this.chalk.circle([X(to), Z(to)], .85, { dur: 220, delay: 60, alpha: .5 }); });
     this.heatUp(to, 1);
     if (vo) {
       // the pancake turns to heat and is gone; the knight settles onto the board
@@ -874,11 +922,12 @@ export class Stage {
     }
     obj.position.y = this.surface;
     this.sound.sizzle();
-    setTimeout(() => this.chalk.erase(500), 900);
+    this.chalk.later(ink, 900, () => this.chalk.eraseOwn(ink, 500));
   }
 
   private async playClash(before: Pos, out: Outcome) {
     const cl = out.clash!, line = cl.line;
+    if (this.airFx) { this.airFx.pieces = before.board.flatMap((q, s2) => q ? [[X(s2), Z(s2)] as [number, number]] : []); this.airFx.avoid = [X(line[0]), Z(line[0]), X(line.at(-1)!), Z(line.at(-1)!)]; }
     const step = new T.Vector3(X(line[1] ?? line[0]) - X(line[0]), 0, Z(line[1] ?? line[0]) - Z(line[0]));
     const origin = new T.Vector3(X(line[0]), this.surface, Z(line[0]));
     const at = (s: number) => origin.clone().addScaledVector(step, s);
@@ -896,7 +945,7 @@ export class Stage {
       await this.tween(this.reduced ? 120 : 160 + cl.run * 80, u => {
         const d = u * u * tot;
         if (d <= l1) attacker.position.lerpVectors(from, v, d / l1);
-        else { if (!banked) { banked = true; this.sound.clack(4, .6); this.chalk.circle([v.x, v.z], .3, { dur: 120, alpha: .7, color: '#9fd8ff' }); } attacker.position.lerpVectors(v, touch, (d - l1) / Math.max(1e-3, l2)); }
+        else { if (!banked) { banked = true; this.sound.clack(4, .6); const ink = this.playInk; this.chalk.as(ink, () => this.chalk.circle([v.x, v.z], .3, { dur: 120, alpha: .7 })); this.chalk.later(ink, 700, () => this.chalk.eraseOwn(ink, 300)); } attacker.position.lerpVectors(v, touch, (d - l1) / Math.max(1e-3, l2)); }
       });
     } else await this.tween(this.reduced ? 120 : 160 + cl.run * 80, u => attacker.position.lerpVectors(from, touch, u * u));
     // 2. camera on the rail, time slows
@@ -921,25 +970,33 @@ export class Stage {
         const o = this.pieces.get(tr.id); if (!o || exited.has(tr.id)) continue;
         const { s, v } = pos(tr.id, t);
         o.position.copy(at(s));
-        // relativistic visualisation: contraction along an orthogonal axis
-        const beta = Math.abs(v) / C, sx = Math.abs(step.x) > .5 && Math.abs(step.z) < .5, sz = Math.abs(step.z) > .5 && Math.abs(step.x) < .5;
-        const k = beta > .55 ? 1 / gamma(v) : 1;
-        o.scale.set(sx ? k : 1, 1, sz ? k : 1);
+        // relativistic visualisation: length contraction 1/γ along the line (any direction, diagonals too), eased in squash.ts
+        this.squash.contract(o, step, 1 / gamma(v));
         if (tr.exit && t >= tr.exit.t) { exited.add(tr.id); this.fall(o, step.clone().multiplyScalar(Math.sign(tr.exit.v)), Math.abs(tr.exit.v)); }
       }
       while (wallIx < cl.sim.walls.length && cl.sim.walls[wallIx].t <= t) {
         const w = cl.sim.walls[wallIx++], seg = this.segAt(w.end === 'hi' ? cl.line[cl.line.length - 1] : cl.line[0]);
         const hit = out.walls?.find(x => x.seg === seg), last = !cl.sim.walls.slice(wallIx).some(x => x.end === w.end);
         if (seg >= 0) this.wallStrike(seg, w.p, !!hit && hit.hp <= 0 && last);
+        if (seg >= 0 && this.airOn) this.air.emit(at(w.end === 'hi' ? cl.line.length - .5 : -.5), 'J = Δp = ' + fmt(Math.abs(w.p), 1), { life: 2000 });
       }
       while (contactIx < cl.sim.contacts.length && cl.sim.contacts[contactIx].t <= t) {
         const c = cl.sim.contacts[contactIx++];
-        if (contactIx === 1) this.chalk.erase(360);
+        if (contactIx === 1) this.chalk.erase(360); // (marks only what exists now) the sketch said what would happen; now it happens
         const ma = MASS[(before.board.find(p => p?.id === c.a) ?? before.board[out.move.from])!.kind as Kind] ?? 1;
         const mb = MASS[(before.board.find(p => p?.id === c.b))?.kind ?? 'p'];
         this.sound.clack(ma + mb, Math.abs(c.before[0] - c.after[0]) * ma, contactIx);
         this.flash(at(c.s).setY(this.surface + .4), contactIx === 1 ? 9 : 4);
         this.kick(c.a, step, c.after[0] - c.before[0], ma); this.kick(c.b, step, c.after[1] - c.before[1], mb);
+        for (const [id, dv, mm] of [[c.a, c.after[0] - c.before[0], ma], [c.b, c.after[1] - c.before[1], mb]] as const) { const o = this.pieces.get(id); if (o && !exited.has(id)) this.squash.hit(o, step, dv, mm); }
+        // the physics of the contact, in the air: momentum is the same before and after; a chain passes it on by
+        // velocity addition (why the far piece never outruns light)
+        if (contactIx === 1) this.airFx?.release('pre');
+        if (this.airOn) {
+          const pc = (m: number, v: number) => gamma(v) * m * v, sum = pc(ma, c.before[0]) + pc(mb, c.before[1]);
+          if (contactIx === 1) this.air.emit(at(c.s), 'Σp = Σp′ = ' + fmt(Math.abs(sum), 1), { life: 2200, hue: '#ffd59a', lift: this.camOverride ? 1 : 0 }); // above the pieces on the rail camera
+          else if (contactIx === 2) this.air.emit(at(c.s), 'u ⊕ v = (u+v)/(1+uv/c²)', { life: 2400, lift: this.camOverride ? 1.2 : 0 });
+        }
       }
       while (t >= nextStrobe && nextStrobe <= 1) {
         for (const tr of cl.sim.tracks) {
@@ -953,7 +1010,7 @@ export class Stage {
         nextStrobe += strobeDt;
       }
     });
-    for (const o of this.pieces.values()) o.scale.set(1, 1, 1);
+    for (const tr of cl.sim.tracks) { const o = this.pieces.get(tr.id); if (o) this.squash.contract(o, step, 1); }
     this.warp = 1;
     // 4. friction: survivors keep their last velocity and slide to rest on their square (the engine rounds; we decelerate)
     const settle: [T.Object3D, number, number, number][] = [];
@@ -1018,16 +1075,23 @@ export class Stage {
   showcase: Showcase | null = null;
   openShowcase() { if (!this.showcase && this.set) this.showcase = new Showcase(this.renderer, this.scene.environment, this.set); return this.showcase; }
   /** A legendary board shows its wall: one segment winds up, holds and goes back (the shop's preview). */
+  private demoTok = 0
+  private demoHad: { hp: number[]; shown: boolean } | null = null
   demoWall(seg = 3) {
-    const had = this.wallHp.slice(), shown = this.walls.visible
+    // one owner: a newer preview takes over (an older one's timer must not lower the wall under it or restore stale state)
+    const tok = ++this.demoTok
+    this.demoHad ??= { hp: this.wallHp.slice(), shown: this.walls.visible }
     this.walls.visible = true; this.wallHp[seg] = 2
-    void this.raiseWall(seg).then(() => window.setTimeout(() => { void this.lowerWall(seg).then(() => { this.wallHp = had.length ? had : this.wallHp; this.walls.visible = shown }) }, 1400))
+    void this.raiseWall(seg).then(() => window.setTimeout(() => {
+      if (tok !== this.demoTok) return
+      void this.lowerWall(seg).then(() => { if (tok !== this.demoTok || !this.demoHad) return; this.wallHp = this.demoHad.hp.length ? this.demoHad.hp : this.wallHp; this.walls.visible = this.demoHad.shown; this.demoHad = null })
+    }, 1400))
   }
   /** what the chosen set and board do (entrance, dust, sparks, walls): see skins.ts */
   skin: Skin = skinOf({ pieces: 'abg', board: 'marble', table: 'walnut' });
   setLook(look: Look) {
     if (!this.set) return;
-    this.skin = skinOf(look); this.wallSkin(this.skin.wall);
+    this.skin = skinOf(look); this.wallSkin(this.skin.wall); this.squash.give = this.skin.give;
     for (const byBase of this.tunedMats.values()) for (const m of byBase.values()) m.dispose();
     this.tunedMats.clear(); this.custom = { ...(look.custom ?? {}) };
     const king = new T.Box3().setFromObject(this.set.make('k', 'w')), kh = king.max.y - king.min.y;
@@ -1205,7 +1269,7 @@ export class Stage {
     this.qTiles.forEach((m, i) => { m.visible = (live || this.themed) && ringOf(i) >= this.fallen; m.position.y = (m.userData.top as number) + height[i]; });
     // pieces ride the tile under them (offset on the inner model, so playback can keep owning the group)
     for (const o of this.pieces.values()) {
-      const inner = o.children[0]; if (!inner) continue;
+      const inner = (o.userData.inner ?? o.children[0]) as T.Object3D | undefined; if (!inner) continue;
       inner.userData.seat ??= inner.position.y;
       const f = Math.round(3.5 - o.position.x), r = Math.round(o.position.z + 3.5);
       const h = live && f >= 0 && f < 8 && r >= 0 && r < 8 && Math.abs(o.position.y - this.surface) < .05 ? height[r * 8 + f] : 0;
@@ -1215,6 +1279,7 @@ export class Stage {
     return r;
   }
   private fall(o: T.Object3D, dir: T.Vector3, speed: number) {
+    this.squash.reset(o); // off the line: no more contraction or wobble on the way down
     const id = o.userData.id as string, kind = o.userData.kind as Kind;
     if (this.debris.ready && !this.reduced) {
       const d = dir.clone().setY(0).normalize(), top = new T.Box3().setFromObject(this.board).max.y;
@@ -1641,6 +1706,35 @@ export class Stage {
 
   /** Per-frame work of other parts (the record player): return true while something moves. */
   readonly tickers = new Set<(dt: number) => boolean>();
+  /** squash and stretch of the pieces at a blow (visual only; see squash.ts) */
+  private readonly squash = new Squash();
+  private readonly squashTick = this.tickers.add(dt => { this.squash.warp = this.warp; return this.squash.update(dt); });
+  /** formulas in the air (formulae.ts): the physics behind a blow, as an effect apart from the chalk */
+  private airFx: Formulae | null = null;
+  /** shown with the aiming chalk (A) */
+  airOn = true;
+  get air() {
+    if (!this.airFx) { this.airFx = new Formulae(this.camera, this.surface); this.scene.add(this.airFx.group); }
+    this.airFx.on = this.airOn; this.airFx.reduced = this.reduced;
+    return this.airFx;
+  }
+  private readonly airTick = this.tickers.add(dt => this.airFx ? this.airFx.update(dt) : false);
+  /** The run-up of a previewed blow, computed in the air beside the mover: β, γ, p (the engine's own numbers). */
+  airPreview(pos: Pos, m: Move, mode: Mode, newton = false) {
+    let r: ReturnType<typeof make>; try { r = make(pos, m, mode, { newton }); } catch { return; }
+    const cl = r.out.clash, at = new T.Vector3(X(m.from), this.surface, Z(m.from)), air = this.air;
+    air.release('pre');
+    if (!cl) return;
+    air.pieces = pos.board.flatMap((q, s) => q ? [[X(s), Z(s)] as [number, number]] : []);
+    const v = cl.speed, mass = MASS[m.kind], b = v / C, g = newton ? 1 : gamma(v), p = g * mass * v;
+    const hit = cl.sim.contacts[0]?.s ?? cl.sim.tracks.find(t => t.id === cl.attacker)!.keys[0].s, line = cl.line;
+    const sx = X(line[0]) + (X(line[1] ?? line[0]) - X(line[0])) * hit, sz = Z(line[0]) + (Z(line[1] ?? line[0]) - Z(line[0])) * hit;
+    air.avoid = [X(m.from), Z(m.from), sx, sz];
+    if (newton) { air.emit(at, 'p = mv = ' + fmt(p, 1), { life: 2400, tag: 'pre' }); return; }
+    air.emit(at, 'β = v/c = ' + fmt(b), { life: 2600, tag: 'pre' });
+    air.emit(at, 'γ = 1/√(1−β²) = ' + fmt(g), { delay: 240, life: 2600, tag: 'pre' });
+    air.emit(at, 'p = γmv = ' + fmt(p, 1), { delay: 480, life: 2800, hue: '#ffd59a', tag: 'pre' });
+  }
   /** Lets another part (the record player) take pointer events first; return true to consume one. */
   pointerHook: ((type: 'down' | 'move' | 'up', ray: T.Raycaster, e: PointerEvent) => boolean) | null = null;
   /**

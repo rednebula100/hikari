@@ -1,0 +1,936 @@
+{
+ "bands": [
+  2,
+  4,
+  8,
+  16,
+  32,
+  64,
+  128,
+  256,
+  512,
+  null
+ ],
+ "tiers": [
+  [
+   {
+    "id": 1,
+    "name": "도화선",
+    "effort": 0.65,
+    "effortB": 2.44,
+    "idea": "C:chain[strike]",
+    "key": "비숍이 테두리에 한 번 튕겨 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다."
+   },
+   {
+    "id": 2,
+    "name": "희생",
+    "effort": 0.65,
+    "effortB": 2.14,
+    "idea": "D:drop+recoil-off[strike]",
+    "key": "퀸이 대각선으로 달려가 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 3,
+    "name": "요람",
+    "effort": 0.7,
+    "effortB": 2.66,
+    "idea": "C:chain+recoil[strike]",
+    "key": "비숍이 테두리에 한 번 튕겨 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 4,
+    "name": "대가",
+    "effort": 0.72,
+    "effortB": 2.38,
+    "idea": "S:drop+recoil-off[strike]",
+    "key": "퀸이 곧은 줄로 달려가 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 5,
+    "name": "버리는 돌",
+    "effort": 0.76,
+    "effortB": 2.69,
+    "idea": "C:drop+recoil-off[strike]",
+    "key": "비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 6,
+    "name": "건네받은 속도",
+    "effort": 0.78,
+    "effortB": 2.23,
+    "idea": "P:chain+recoil[strike]",
+    "key": "폰이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 7,
+    "name": "마지막 선물",
+    "effort": 0.92,
+    "effortB": 3.16,
+    "idea": "C:drop+recoil+recoil-off[strike]",
+    "key": "비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 8,
+    "name": "도미노",
+    "effort": 1,
+    "effortB": 3.07,
+    "idea": "S:chain[strike]",
+    "key": "퀸이 곧은 줄로 쳐서 그 충격을 맨 끝 기물까지 건네 떨어뜨립니다."
+   },
+   {
+    "id": 9,
+    "name": "착지의 파문",
+    "effort": 1.76,
+    "effortB": 3.86,
+    "idea": "K:shock-off[strike]",
+    "key": "나이트가 내려앉은 충격으로 옆 기물을 판 밖으로 밀어냅니다."
+   },
+   {
+    "id": 10,
+    "name": "진원지",
+    "effort": 1.96,
+    "effortB": 3.06,
+    "idea": "K:stomp[relay,strike] | K:stomp[strike]",
+    "key": "먼저 나이트가 내려앉아 짓밟습니다. 그다음 같은 나이트가 다시 내려앉아 짓밟습니다."
+   }
+  ],
+  [
+   {
+    "id": 11,
+    "name": "대신 떨어지다",
+    "effort": 2.44,
+    "effortB": 6.69,
+    "idea": "C:chain+recoil+recoil-off[strike]",
+    "key": "비숍이 테두리에 한 번 튕겨 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 12,
+    "name": "되튐",
+    "effort": 2.6,
+    "effortB": 13.81,
+    "idea": "D:drop[strike] | S:drop+recoil[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 비숍이 정면으로 쳐서 떨어뜨립니다. 그다음 룩이 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 13,
+    "name": "반동",
+    "effort": 2.89,
+    "effortB": 15.45,
+    "idea": "S:drop[strike] | D:drop+recoil[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 룩이 정면으로 쳐서 떨어뜨립니다. 그다음 비숍이 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 14,
+    "name": "여진",
+    "effort": 2.91,
+    "effortB": 14.09,
+    "idea": "K:shock+stomp[strike] | D:drop[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 나이트가 내려앉아 짓밟고, 그 충격으로 옆 기물을 밀어 둡니다. 그다음 비숍이 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 15,
+    "name": "물꼬",
+    "effort": 3,
+    "effortB": 14.87,
+    "idea": "D:chain[clear,relay,set,strike] | D:drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 퀸이 대각선으로 쳐서 그 충격을 맨 끝 기물까지 건네 떨어뜨립니다. 그다음 같은 퀸이 다시 대각선으로 달려가 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 16,
+    "name": "긴 사슬",
+    "effort": 3.03,
+    "effortB": 15.6,
+    "idea": "D:drop+recoil[strike] | S:chain[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 비숍이 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 그다음 퀸이 곧은 줄로 쳐서 그 충격을 맨 끝 기물까지 건네 떨어뜨립니다."
+   },
+   {
+    "id": 17,
+    "name": "내주는 수",
+    "effort": 3.06,
+    "effortB": 11.5,
+    "idea": "K:stomp[strike] | C:drop+recoil-off[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 나이트가 내려앉아 짓밟습니다. 그다음 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 18,
+    "name": "자리 만들기",
+    "effort": 3.17,
+    "effortB": 15.83,
+    "idea": "S:chain[set,strike] | D:drop+recoil[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 퀸이 곧은 줄로 쳐서 그 충격을 맨 끝 기물까지 건네 떨어뜨립니다. 그다음 비숍이 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 19,
+    "name": "줄 끝의 손님",
+    "effort": 3.68,
+    "effortB": 13.11,
+    "idea": "S:chain+drop[relay,strike] | S:drop[strike]",
+    "key": "먼저 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다. 그다음 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 20,
+    "name": "포석",
+    "effort": 3.72,
+    "effortB": 8.07,
+    "idea": "D:push+recoil[relay,set] | D:drop+recoil[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 비숍이 부딪쳐 기물을 밀어 둡니다. 친 기물은 되튀어 돌아옵니다. 그다음 같은 비숍이 다시 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   }
+  ],
+  [
+   {
+    "id": 21,
+    "name": "길 만들기",
+    "effort": 4.01,
+    "effortB": 17.75,
+    "idea": "S:chain[clear,set,strike] | C:drop+recoil[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 그다음 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 22,
+    "name": "설계도",
+    "effort": 4.19,
+    "effortB": 24.28,
+    "idea": "S:chain[set,strike] | C:drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 그다음 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 23,
+    "name": "정면",
+    "effort": 4.25,
+    "effortB": 24.29,
+    "idea": "S:drop[strike] | D:drop[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 룩이 정면으로 쳐서 떨어뜨립니다. 그다음 퀸이 대각선으로 달려가 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 24,
+    "name": "이어지는 충격",
+    "effort": 4.4,
+    "effortB": 14.62,
+    "idea": "S:chain+drop[relay,strike] | D:drop[strike]",
+    "key": "먼저 퀸이 곧은 줄로 쳐서 그 충격을 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다. 그다음 같은 퀸이 다시 대각선으로 달려가 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 25,
+    "name": "징검다리",
+    "effort": 4.58,
+    "effortB": 11.27,
+    "idea": "S:push+recoil[relay,set] | S:chain+drop+recoil[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 부딪쳐 기물을 밀어 둡니다. 친 기물은 되튀어 돌아옵니다. 그다음 같은 룩이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 26,
+    "name": "자리를 비우다",
+    "effort": 5.11,
+    "effortB": 18.93,
+    "idea": "D:drop+recoil[clear,strike] | S:drop[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 비숍이 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 그다음 퀸이 곧은 줄로 달려가 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 27,
+    "name": "말발굽",
+    "effort": 5.17,
+    "effortB": 24.14,
+    "idea": "K:stomp[strike] | C:drop[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 나이트가 내려앉아 짓밟습니다. 그다음 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 28,
+    "name": "빈자리",
+    "effort": 6.16,
+    "effortB": 24.72,
+    "idea": "D:chain[clear,set,strike] | S:chain+drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 비숍이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 그다음 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다."
+   },
+   {
+    "id": 29,
+    "name": "맞물림",
+    "effort": 7.21,
+    "effortB": 31.84,
+    "idea": "D:push[set] | S:drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 비숍이 부딪쳐 기물을 밀어 둡니다. 그다음 룩이 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 30,
+    "name": "서곡",
+    "effort": 7.47,
+    "effortB": 15.31,
+    "idea": "D:quiet[relay] | D:drop[strike]",
+    "key": "먼저 비숍이 다음에 칠 자리로 조용히 옮깁니다. 그다음 같은 비숍이 다시 정면으로 쳐서 떨어뜨립니다."
+   }
+  ],
+  [
+   {
+    "id": 31,
+    "name": "톱니",
+    "effort": 9.78,
+    "effortB": 45,
+    "idea": "D:push[relay,set] | D:drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 비숍이 부딪쳐 기물을 밀어 둡니다. 그다음 같은 비숍이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 32,
+    "name": "먼저 저쪽",
+    "effort": 10.34,
+    "effortB": 45.41,
+    "idea": "D:chain+recoil+recoil-off[clear,set,strike] | D:drop+recoil-off[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 비숍이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 자신도 함께 떨어집니다. 그다음 퀸이 대각선으로 달려가 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 33,
+    "name": "숨 고르기",
+    "effort": 10.51,
+    "effortB": 28.5,
+    "idea": "S:quiet[relay] | D:drop+recoil-off[strike]",
+    "key": "먼저 퀸이 다음에 칠 자리로 조용히 옮깁니다. 그다음 같은 퀸이 다시 대각선으로 달려가 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 34,
+    "name": "맨 끝의 한 알",
+    "effort": 10.82,
+    "effortB": 57.42,
+    "idea": "D:chain+drop[relay,strike] | S:drop[strike]",
+    "key": "먼저 퀸이 대각선으로 쳐서 그 충격을 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다. 그다음 같은 퀸이 다시 곧은 줄로 달려가 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 35,
+    "name": "짝 맞추기",
+    "effort": 11.01,
+    "effortB": 54.5,
+    "idea": "S:drop[relay,strike] | S:push[relay,set] | S:drop[strike]",
+    "key": "먼저 룩이 정면으로 쳐서 떨어뜨립니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 룩이 다시 부딪쳐 기물을 밀어 둡니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 36,
+    "name": "빌린 무게",
+    "effort": 11.72,
+    "effortB": 40.46,
+    "idea": "K:shock-off[strike] | C:drop+recoil+recoil-off[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 나이트가 내려앉은 충격으로 옆 기물을 판 밖으로 밀어냅니다. 그다음 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 37,
+    "name": "배치도",
+    "effort": 11.88,
+    "effortB": 52.72,
+    "idea": "S:push[relay,set] | S:drop+recoil-off[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 퀸이 곧은 줄로 부딪쳐 기물을 밀어 둡니다. 그다음 같은 퀸이 다시 곧은 줄로 달려가 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 38,
+    "name": "돌아서 가기",
+    "effort": 13.51,
+    "effortB": 51.47,
+    "idea": "S:quiet[relay] | S:chain+drop[strike]",
+    "key": "먼저 룩이 다음에 칠 자리로 조용히 옮깁니다. 그다음 같은 룩이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다."
+   },
+   {
+    "id": 39,
+    "name": "포탄",
+    "effort": 14.48,
+    "effortB": 28.83,
+    "idea": "K:shock+stomp[relay,strike] | K:stomp[relay,strike] | K:shock-off+stomp[strike]",
+    "key": "먼저 나이트가 내려앉아 짓밟고, 그 충격으로 옆 기물을 밀어 둡니다. 이어서 같은 나이트가 다시 내려앉아 짓밟습니다. 마지막으로 같은 나이트가 다시 내려앉아 짓밟고, 그 충격으로 옆 기물을 판 밖으로 밀어냅니다."
+   },
+   {
+    "id": 40,
+    "name": "나란히",
+    "effort": 15.15,
+    "effortB": 58.39,
+    "idea": "D:push[relay,set] | D:drop+recoil-off[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 퀸이 대각선으로 부딪쳐 기물을 밀어 둡니다. 그다음 같은 퀸이 다시 대각선으로 달려가 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   }
+  ],
+  [
+   {
+    "id": 41,
+    "name": "문 열기",
+    "effort": 16.75,
+    "effortB": 89.45,
+    "idea": "K:stomp[clear,relay,strike] | K:stomp[strike] | D:drop+recoil[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 나이트가 내려앉아 짓밟습니다. 이어서 다음 수가 지날 길을 비우도록 같은 나이트가 다시 내려앉아 짓밟습니다. 마지막으로 비숍이 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 42,
+    "name": "바둑판의 눈",
+    "effort": 17.07,
+    "effortB": 54.85,
+    "idea": "S:chain[relay,set] | S:drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 그다음 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 43,
+    "name": "걷힌 안개",
+    "effort": 18.51,
+    "effortB": 73.58,
+    "idea": "D:drop+recoil[relay,strike] | D:chain+recoil[clear,relay,set,strike] | D:drop[strike]",
+    "key": "먼저 비숍이 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 비숍이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 같은 비숍이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 44,
+    "name": "한 걸음 물러서",
+    "effort": 21.66,
+    "effortB": 47.18,
+    "idea": "S:quiet[relay] | S:drop+recoil-off[strike]",
+    "key": "먼저 룩이 다음에 칠 자리로 조용히 옮깁니다. 그다음 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 45,
+    "name": "울리는 판",
+    "effort": 22.13,
+    "effortB": 107.72,
+    "idea": "K:stomp[relay,strike] | C:drop[strike] | K:shock-off[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 나이트가 내려앉아 짓밟습니다. 이어서 다음 수가 지날 길을 비우도록 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 마지막으로 나이트가 내려앉은 충격으로 옆 기물을 판 밖으로 밀어냅니다."
+   },
+   {
+    "id": 46,
+    "name": "비켜선 자리",
+    "effort": 23.54,
+    "effortB": 53.04,
+    "idea": "S:chain+recoil[clear,relay,set] | S:drop+recoil[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 그다음 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 47,
+    "name": "먼 길로",
+    "effort": 28.48,
+    "effortB": 75.02,
+    "idea": "D:quiet[relay] | C:drop+recoil+recoil-off[strike]",
+    "key": "먼저 비숍이 다음에 칠 자리로 조용히 옮깁니다. 그다음 같은 비숍이 다시 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 48,
+    "name": "조율",
+    "effort": 29.91,
+    "effortB": 74.15,
+    "idea": "S:push+recoil[relay,set] | S:drop+recoil[relay,strike] | S:drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 부딪쳐 기물을 밀어 둡니다. 친 기물은 되튀어 돌아옵니다. 이어서 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 49,
+    "name": "트인 길",
+    "effort": 30.36,
+    "effortB": 84.08,
+    "idea": "D:chain[clear,relay,set] | D:drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 퀸이 대각선으로 쳐서 그 충격을 맨 끝 기물까지 건네 떨어뜨립니다. 그다음 같은 퀸이 다시 대각선으로 달려가 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 50,
+    "name": "낭떠러지",
+    "effort": 31.12,
+    "effortB": 30.77,
+    "idea": "mate1:h3h1",
+    "key": "체크하는 그 수가 킹이 밀려날 곳을 남기지 않습니다"
+   }
+  ],
+  [
+   {
+    "id": 51,
+    "name": "헛간 치우기",
+    "effort": 33.18,
+    "effortB": 243.95,
+    "idea": "S:drop[clear,strike] | C:drop+recoil[relay,strike] | D:drop[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 룩이 정면으로 쳐서 떨어뜨립니다. 이어서 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 같은 비숍이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 52,
+    "name": "순서",
+    "effort": 35.06,
+    "effortB": 68.7,
+    "idea": "S:chain[clear,relay,set] | S:drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 그다음 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 53,
+    "name": "맞춘 시계",
+    "effort": 37.15,
+    "effortB": 225.09,
+    "idea": "S:chain+drop[relay,strike] | S:push+recoil[relay,set] | S:drop+recoil[strike]",
+    "key": "먼저 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 룩이 다시 부딪쳐 기물을 밀어 둡니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 54,
+    "name": "협동",
+    "effort": 39.43,
+    "effortB": 253.09,
+    "idea": "D:push[relay,set] | D:drop[strike] | S:drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 비숍이 부딪쳐 기물을 밀어 둡니다. 이어서 다음 수가 지날 길을 비우도록 같은 비숍이 다시 정면으로 쳐서 떨어뜨립니다. 마지막으로 룩이 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 55,
+    "name": "두 손",
+    "effort": 40.28,
+    "effortB": 213.49,
+    "idea": "D:drop[relay,strike] | C:chain[clear,strike] | K:stomp[strike]",
+    "key": "먼저 비숍이 정면으로 쳐서 떨어뜨립니다. 이어서 다음 수의 길을 막던 기물을 치우도록 같은 비숍이 다시 테두리에 한 번 튕겨 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 마지막으로 나이트가 내려앉아 짓밟습니다."
+   },
+   {
+    "id": 56,
+    "name": "세 박자",
+    "effort": 40.84,
+    "effortB": 221.66,
+    "idea": "S:drop[clear,relay,strike] | C:drop[strike] | S:drop[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 룩이 정면으로 쳐서 떨어뜨립니다. 이어서 다음 수가 지날 길을 비우도록 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 마지막으로 룩이 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 57,
+    "name": "박자",
+    "effort": 44.41,
+    "effortB": 228.42,
+    "idea": "C:drop[clear,strike] | S:chain[clear,relay,set,strike] | S:drop[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 58,
+    "name": "계단",
+    "effort": 46.45,
+    "effortB": 164.61,
+    "idea": "S:push[relay,set] | D:drop+recoil[clear,strike] | S:drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 부딪쳐 기물을 밀어 둡니다. 이어서 다음 수의 길을 막던 기물을 치우도록 비숍이 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 룩이 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 59,
+    "name": "이음매",
+    "effort": 47.19,
+    "effortB": 162.19,
+    "idea": "S:quiet[relay] | S:push+recoil[relay,set] | S:drop+recoil[strike]",
+    "key": "먼저 룩이 다음에 칠 자리로 조용히 옮깁니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 룩이 다시 부딪쳐 기물을 밀어 둡니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 60,
+    "name": "마지막 한 수",
+    "effort": 54.51,
+    "effortB": 36.13,
+    "idea": "mate1:b7f3",
+    "key": "체크하는 그 수가 킹이 밀려날 곳을 남기지 않습니다"
+   }
+  ],
+  [
+   {
+    "id": 61,
+    "name": "돌쩌귀",
+    "effort": 69.14,
+    "effortB": 206.24,
+    "idea": "S:quiet[relay] | S:chain[clear,relay,set] | S:drop[strike]",
+    "key": "먼저 룩이 다음에 칠 자리로 조용히 옮깁니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 룩이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 62,
+    "name": "열쇠와 자물쇠",
+    "effort": 69.8,
+    "effortB": 411.37,
+    "idea": "S:push+recoil[relay,set] | S:push+recoil[relay,set] | S:chain+drop+recoil[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 부딪쳐 기물을 밀어 둡니다. 친 기물은 되튀어 돌아옵니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 룩이 다시 부딪쳐 기물을 밀어 둡니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 같은 룩이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 63,
+    "name": "곧은 길",
+    "effort": 78.02,
+    "effortB": 493.35,
+    "idea": "D:drop[strike] | S:quiet[relay] | S:drop[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 비숍이 정면으로 쳐서 떨어뜨립니다. 이어서 룩이 다음에 칠 자리로 조용히 옮깁니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 64,
+    "name": "두 겹",
+    "effort": 78.17,
+    "effortB": 389.06,
+    "idea": "S:drop+recoil-off[clear,strike] | S:quiet[relay] | S:drop+recoil[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 퀸이 곧은 줄로 달려가 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다. 이어서 룩이 다음에 칠 자리로 조용히 옮깁니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 65,
+    "name": "공모",
+    "effort": 85.14,
+    "effortB": 374.83,
+    "idea": "K:stomp[clear,relay,strike] | K:shock-off[strike] | D:drop+recoil[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 나이트가 내려앉아 짓밟습니다. 이어서 다음 수가 지날 길을 비우도록 같은 나이트가 다시 내려앉은 충격으로 옆 기물을 판 밖으로 밀어냅니다. 마지막으로 퀸이 대각선으로 달려가 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 66,
+    "name": "합주",
+    "effort": 94.25,
+    "effortB": 422.38,
+    "idea": "C:push[relay,set] | D:drop[strike] | S:drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 비숍이 테두리에 한 번 튕겨 부딪쳐 기물을 밀어 둡니다. 이어서 다음 수가 지날 길을 비우도록 같은 비숍이 다시 정면으로 쳐서 떨어뜨립니다. 마지막으로 룩이 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 67,
+    "name": "틈",
+    "effort": 94.86,
+    "effortB": 450.61,
+    "idea": "S:push[relay,set] | S:chain[set,strike] | D:chain+drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 부딪쳐 기물을 밀어 둡니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 룩이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 마지막으로 비숍이 친 충격을 줄을 따라 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다."
+   },
+   {
+    "id": 68,
+    "name": "이인삼각",
+    "effort": 107.22,
+    "effortB": 477.29,
+    "idea": "D:push[relay,set] | D:chain[clear,set,strike] | S:drop+recoil[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 퀸이 대각선으로 부딪쳐 기물을 밀어 둡니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 퀸이 다시 대각선으로 쳐서 그 충격을 맨 끝 기물까지 건네 떨어뜨립니다. 마지막으로 룩이 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 69,
+    "name": "릴레이",
+    "effort": 112.6,
+    "effortB": 374.81,
+    "idea": "S:chain+drop[relay,strike] | S:quiet[relay] | S:drop[strike]",
+    "key": "먼저 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다. 이어서 같은 룩이 다시 다음에 칠 자리로 조용히 옮깁니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 70,
+    "name": "두 번의 충격",
+    "effort": 113.29,
+    "effortB": 504.82,
+    "idea": "C:drop+recoil-off[clear,strike] | S:quiet[relay] | S:chain+drop[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다. 이어서 룩이 다음에 칠 자리로 조용히 옮깁니다. 마지막으로 같은 룩이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다."
+   }
+  ],
+  [
+   {
+    "id": 71,
+    "name": "준비된 길",
+    "effort": 128.54,
+    "effortB": 974.24,
+    "idea": "D:push[set] | S:chain[clear,relay,set,strike] | S:drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 비숍이 부딪쳐 기물을 밀어 둡니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 퀸이 곧은 줄로 쳐서 그 충격을 맨 끝 기물까지 건네 떨어뜨립니다. 마지막으로 같은 퀸이 다시 곧은 줄로 달려가 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 72,
+    "name": "숨은 경로",
+    "effort": 144.71,
+    "effortB": 1004.58,
+    "idea": "D:drop[strike] | S:chain+recoil[clear,relay,set] | S:drop+recoil[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 비숍이 정면으로 쳐서 떨어뜨립니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 73,
+    "name": "앞뒤",
+    "effort": 145.62,
+    "effortB": 821.1,
+    "idea": "D:drop+recoil-off[clear,strike] | S:chain+recoil[clear,relay,set] | S:drop+recoil[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 비숍이 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 74,
+    "name": "수순",
+    "effort": 184.24,
+    "effortB": 907.11,
+    "idea": "K:stomp[clear,relay,strike] | K:shock-off[strike] | D:drop[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 나이트가 내려앉아 짓밟습니다. 이어서 다음 수가 지날 길을 비우도록 같은 나이트가 다시 내려앉은 충격으로 옆 기물을 판 밖으로 밀어냅니다. 마지막으로 퀸이 대각선으로 달려가 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 75,
+    "name": "맞물린 수",
+    "effort": 194.47,
+    "effortB": 823.8,
+    "idea": "S:chain[clear,relay,set] | S:drop+recoil[relay,strike] | S:drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 이어서 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 76,
+    "name": "한 호흡",
+    "effort": 198.35,
+    "effortB": 705.11,
+    "idea": "P:quiet[relay] | S:chain[clear,strike] | D:drop[strike]",
+    "key": "먼저 폰이 다음에 칠 자리로 조용히 옮깁니다. 이어서 다음 수의 길을 막던 기물을 치우도록 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 마지막으로 퀸이 대각선으로 달려가 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 77,
+    "name": "손발",
+    "effort": 213.53,
+    "effortB": 1030.44,
+    "idea": "C:drop+recoil+recoil-off[clear,strike] | S:push[relay,set] | S:drop[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 퀸이 곧은 줄로 부딪쳐 기물을 밀어 둡니다. 마지막으로 같은 퀸이 다시 곧은 줄로 달려가 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 78,
+    "name": "엇박",
+    "effort": 235.54,
+    "effortB": 892.66,
+    "idea": "C:drop+recoil-off[clear,strike] | S:chain+recoil[relay,set] | S:drop+recoil[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 79,
+    "name": "겹침",
+    "effort": 236.42,
+    "effortB": 1227.7,
+    "idea": "C:chain+drop[clear,relay,strike] | C:push+recoil[relay,set] | D:drop+recoil[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 비숍이 테두리에 한 번 튕겨 친 충격을 줄을 따라 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 비숍이 다시 테두리에 한 번 튕겨 부딪쳐 기물을 밀어 둡니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 같은 비숍이 다시 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 80,
+    "name": "매듭",
+    "effort": 243.59,
+    "effortB": 950.57,
+    "idea": "S:quiet[relay] | S:chain[clear,relay,set,strike] | S:drop+recoil-off[strike]",
+    "key": "먼저 룩이 다음에 칠 자리로 조용히 옮깁니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 룩이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   }
+  ],
+  [
+   {
+    "id": 81,
+    "name": "실타래",
+    "effort": 285.72,
+    "effortB": 1493.45,
+    "idea": "S:chain[clear,relay,set] | S:drop[relay,strike] | S:drop+recoil-off[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 이어서 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 82,
+    "name": "문지방",
+    "effort": 354.74,
+    "effortB": 1242.28,
+    "idea": "C:quiet[relay] | D:push+recoil[set] | S:chain+recoil[strike]",
+    "key": "먼저 비숍이 테두리에 한 번 튕겨 다음에 칠 자리로 조용히 옮깁니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 비숍이 다시 부딪쳐 기물을 밀어 둡니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 83,
+    "name": "다리 놓기",
+    "effort": 362.57,
+    "effortB": 2398.27,
+    "idea": "C:chain+recoil+recoil-off[clear,strike] | S:push[relay,set] | S:drop[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 비숍이 테두리에 한 번 튕겨 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 자신도 함께 떨어집니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 부딪쳐 기물을 밀어 둡니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 84,
+    "name": "수수께끼",
+    "effort": 408.15,
+    "effortB": 1372.2,
+    "idea": "D:push[relay,set] | D:quiet[relay] | S:chain+drop[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 퀸이 대각선으로 부딪쳐 기물을 밀어 둡니다. 이어서 같은 퀸이 다시 다음에 칠 자리로 조용히 옮깁니다. 마지막으로 같은 퀸이 다시 곧은 줄로 쳐서 그 충격을 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다."
+   },
+   {
+    "id": 85,
+    "name": "수직 낙하",
+    "effort": 423.88,
+    "effortB": 1740.09,
+    "idea": "K:shock-off[strike] | S:quiet[relay] | S:drop[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 나이트가 내려앉은 충격으로 옆 기물을 판 밖으로 밀어냅니다. 이어서 룩이 다음에 칠 자리로 조용히 옮깁니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 86,
+    "name": "전갈",
+    "effort": 424.1,
+    "effortB": 1674.72,
+    "idea": "D:drop[strike] | S:quiet[relay] | D:chain+drop[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 비숍이 정면으로 쳐서 떨어뜨립니다. 이어서 퀸이 다음에 칠 자리로 조용히 옮깁니다. 마지막으로 같은 퀸이 다시 대각선으로 쳐서 그 충격을 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다."
+   },
+   {
+    "id": 87,
+    "name": "밑그림",
+    "effort": 470.56,
+    "effortB": 2011.63,
+    "idea": "D:quiet[relay] | C:chain+recoil+recoil-off[clear,set,strike] | D:drop[strike]",
+    "key": "먼저 비숍이 다음에 칠 자리로 조용히 옮깁니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 비숍이 다시 테두리에 한 번 튕겨 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 자신도 함께 떨어집니다. 마지막으로 퀸이 대각선으로 달려가 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 88,
+    "name": "바늘귀",
+    "effort": 485.56,
+    "effortB": 1192.77,
+    "idea": "C:drop[clear,relay,strike] | C:push[set] | P:chain+drop+recoil[strike]",
+    "key": "먼저 다음 수의 길을 막던 기물을 치우도록 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 비숍이 다시 테두리에 한 번 튕겨 부딪쳐 기물을 밀어 둡니다. 마지막으로 폰이 친 충격을 줄을 따라 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 89,
+    "name": "사이",
+    "effort": 491.99,
+    "effortB": 2182.71,
+    "idea": "C:drop+recoil[strike] | S:quiet[relay] | S:chain[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 이어서 룩이 다음에 칠 자리로 조용히 옮깁니다. 마지막으로 같은 룩이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다."
+   },
+   {
+    "id": 90,
+    "name": "건널목",
+    "effort": 509.6,
+    "effortB": 2395.75,
+    "idea": "S:quiet[relay] | S:chain+recoil[clear,relay,set,strike] | S:drop[strike]",
+    "key": "먼저 룩이 다음에 칠 자리로 조용히 옮깁니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 룩이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다."
+   }
+  ],
+  [
+   {
+    "id": 91,
+    "name": "돌림노래",
+    "effort": 517.69,
+    "effortB": 1055.43,
+    "idea": "D:push[relay] | D:chain[clear,relay,set,strike] | D:drop[strike]",
+    "key": "먼저 비숍이 부딪쳐 기물을 밀어 둡니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 같은 비숍이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 마지막으로 같은 비숍이 다시 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 92,
+    "name": "셈",
+    "effort": 565.39,
+    "effortB": 1399.64,
+    "idea": "D:push+recoil[relay,set] | C:drop[clear,strike] | S:chain[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 비숍이 부딪쳐 기물을 밀어 둡니다. 친 기물은 되튀어 돌아옵니다. 이어서 다음 수의 길을 막던 기물을 치우도록 같은 비숍이 다시 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 마지막으로 퀸이 곧은 줄로 쳐서 그 충격을 맨 끝 기물까지 건네 떨어뜨립니다."
+   },
+   {
+    "id": 93,
+    "name": "결",
+    "effort": 565.83,
+    "effortB": 1265.98,
+    "idea": "P:quiet[relay] | S:drop[clear,strike] | D:drop[strike]",
+    "key": "먼저 폰이 다음에 칠 자리로 조용히 옮깁니다. 이어서 다음 수의 길을 막던 기물을 치우도록 룩이 정면으로 쳐서 떨어뜨립니다. 마지막으로 퀸이 대각선으로 달려가 정면으로 쳐서 떨어뜨립니다."
+   },
+   {
+    "id": 94,
+    "name": "갈림길",
+    "effort": 607.01,
+    "effortB": 1437.29,
+    "idea": "S:chain+recoil[relay,set] | S:chain+drop[relay,strike] | S:drop+recoil[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다. 이어서 같은 룩이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다. 마지막으로 같은 룩이 다시 정면으로 쳐서 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 95,
+    "name": "모루",
+    "effort": 1091.51,
+    "effortB": 2493.64,
+    "idea": "C:quiet[anvil,relay] | S:push[set] | C:chain+recoil+recoil-off[strike]",
+    "key": "먼저 다음 충돌의 받침이 되도록 비숍이 테두리에 한 번 튕겨 다음에 칠 자리로 조용히 옮깁니다. 이어서 다음 수에 맞는 자리로 기물을 옮겨 놓도록 룩이 부딪쳐 기물을 밀어 둡니다. 마지막으로 비숍이 테두리에 한 번 튕겨 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 자신도 함께 떨어집니다."
+   },
+   {
+    "id": 96,
+    "name": "나침반",
+    "effort": 1195.23,
+    "effortB": 1727.08,
+    "idea": "S:drop[relay,strike] | S:quiet[relay] | S:chain+drop[strike]",
+    "key": "먼저 룩이 정면으로 쳐서 떨어뜨립니다. 이어서 같은 룩이 다시 다음에 칠 자리로 조용히 옮깁니다. 마지막으로 같은 룩이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다."
+   },
+   {
+    "id": 97,
+    "name": "물레",
+    "effort": 1237.94,
+    "effortB": 5215.91,
+    "idea": "D:drop[relay,set,strike] | C:quiet[relay] | D:chain+recoil[strike]",
+    "key": "먼저 다음 수에 맞는 자리로 기물을 옮겨 놓도록 비숍이 정면으로 쳐서 떨어뜨립니다. 이어서 같은 비숍이 다시 테두리에 한 번 튕겨 다음에 칠 자리로 조용히 옮깁니다. 마지막으로 같은 비숍이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 98,
+    "name": "시계태엽",
+    "effort": 1385.68,
+    "effortB": 3252.95,
+    "idea": "S:chain[relay,strike] | S:quiet[relay] | S:chain+recoil[strike]",
+    "key": "먼저 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 이어서 같은 룩이 다시 다음에 칠 자리로 조용히 옮깁니다. 마지막으로 같은 룩이 다시 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 99,
+    "name": "외길",
+    "effort": 1877.59,
+    "effortB": 8155.32,
+    "idea": "S:quiet[relay] | C:drop+recoil+recoil-off[clear,strike] | S:chain+recoil[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 룩이 다음에 칠 자리로 조용히 옮깁니다. 이어서 다음 수의 길을 막던 기물을 치우도록 비숍이 테두리에 한 번 튕겨 정면으로 쳐서 떨어뜨립니다. 자신도 함께 떨어집니다. 마지막으로 룩이 친 충격을 줄을 따라 맨 끝 기물까지 건네 떨어뜨립니다. 친 기물은 되튀어 돌아옵니다."
+   },
+   {
+    "id": 100,
+    "name": "뒷문",
+    "effort": 3789.33,
+    "effortB": 6104.29,
+    "idea": "K:shock[] | S:chain+drop[relay,strike] | D:chain+drop[strike]",
+    "key": "먼저 다음 수가 지날 길을 비우도록 나이트가 내려앉은 충격으로 옆 기물을 밀어 둡니다. 이어서 퀸이 곧은 줄로 쳐서 그 충격을 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다. 마지막으로 같은 퀸이 다시 대각선으로 쳐서 그 충격을 맨 끝 기물까지 건네 둘을 함께 떨어뜨립니다."
+   }
+  ]
+ ],
+ "old": {
+  "v1.6#1": "dropped: too easy for the new ★1 (effort 0.20)",
+  "v1.6#2": "dropped: too easy for the new ★1 (effort 0.23)",
+  "v1.6#3": "dropped: too easy for the new ★1 (effort 0.23)",
+  "v1.6#4": "dropped: too easy for the new ★1 (effort 0.24)",
+  "v1.6#5": "dropped: too easy for the new ★1 (effort 0.26)",
+  "v1.6#6": "dropped: too easy for the new ★1 (effort 0.26)",
+  "v1.6#7": "dropped: too easy for the new ★1 (effort 0.33)",
+  "v1.6#8": "dropped: too easy for the new ★1 (effort 0.36)",
+  "v1.6#9": "dropped: too easy for the new ★1 (effort 0.41)",
+  "v1.6#10": "dropped: too easy for the new ★1 (effort 0.43)",
+  "v1.6#11": "dropped: ★1 has ten problems with stronger reasons to exist",
+  "v1.6#12": "dropped: ★1 has ten problems with stronger reasons to exist",
+  "v1.6#13": "dropped: ★1 has ten problems with stronger reasons to exist",
+  "v1.6#14": "dropped: ★1 has ten problems with stronger reasons to exist",
+  "v1.6#15": "dropped: same idea as archive",
+  "v1.6#16": "dropped: nearly the same position as archive",
+  "v1.6#17": "dropped: same idea as archive",
+  "v1.6#18": "dropped: same idea as archive",
+  "v1.6#19": "dropped: no trap (no tempting first move fails)",
+  "v1.6#20": "dropped: no trap (no tempting first move fails)",
+  "v1.6#21": "dropped: no trap (no tempting first move fails)",
+  "v1.6#22": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#23": "dropped: no trap (no tempting first move fails)",
+  "v1.6#24": "dropped: no trap (no tempting first move fails)",
+  "v1.6#25": "dropped: no trap (no tempting first move fails)",
+  "v1.6#26": "dropped: no trap (no tempting first move fails)",
+  "v1.6#27": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#28": "dropped: no trap (no tempting first move fails)",
+  "v1.6#29": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#30": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#31": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#32": "dropped: ★3 has ten problems with stronger reasons to exist",
+  "v1.6#33": "dropped: ★3 has ten problems with stronger reasons to exist",
+  "v1.6#34": "dropped: ★3 has ten problems with stronger reasons to exist",
+  "v1.6#35": "dropped: ★3 has ten problems with stronger reasons to exist",
+  "v1.6#36": "dropped: nearly the same position as v1.6#70",
+  "v1.6#37": "dropped: ★3 has ten problems with stronger reasons to exist",
+  "v1.6#38": "dropped: ★3 has ten problems with stronger reasons to exist",
+  "v1.6#39": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#40": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#41": "dropped: no trap (no tempting first move fails)",
+  "v1.6#42": "dropped: no trap (no tempting first move fails)",
+  "v1.6#43": "dropped: no trap (no tempting first move fails)",
+  "v1.6#44": "dropped: no trap (no tempting first move fails)",
+  "v1.6#45": "dropped: no trap (no tempting first move fails)",
+  "v1.6#46": "dropped: no trap (no tempting first move fails)",
+  "v1.6#47": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#48": "dropped: no trap (no tempting first move fails)",
+  "v1.6#49": "dropped: no trap (no tempting first move fails)",
+  "v1.6#50": "dropped: no trap (no tempting first move fails)",
+  "v1.6#51": "dropped: no trap (no tempting first move fails)",
+  "v1.6#52": "dropped: no trap (no tempting first move fails)",
+  "v1.6#53": "dropped: nearly the same position as archive",
+  "v1.6#54": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#55": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#56": "dropped: no trap (no tempting first move fails)",
+  "v1.6#57": "dropped: no trap (no tempting first move fails)",
+  "v1.6#58": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#59": "dropped: the measures disagree (A ★5, B ★6, greedy rank 1)",
+  "v1.6#60": "dropped: no trap (no tempting first move fails)",
+  "v1.6#61": "dropped: no trap (no tempting first move fails)",
+  "v1.6#62": "dropped: no trap (no tempting first move fails)",
+  "v1.6#63": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#64": "kept as No. 50 (★5)",
+  "v1.6#65": "dropped: no trap (no tempting first move fails)",
+  "v1.6#66": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#67": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#68": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#69": "kept as No. 60 (★6)",
+  "v1.6#70": "kept as No. 58 (★6)",
+  "v1.6#71": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#72": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#73": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#74": "dropped: no trap (no tempting first move fails)",
+  "v1.6#75": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#76": "dropped: no trap (no tempting first move fails)",
+  "v1.6#77": "dropped: no trap (no tempting first move fails)",
+  "v1.6#78": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#79": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#80": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#81": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#82": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#83": "dropped: no trap (no tempting first move fails)",
+  "v1.6#84": "dropped: no trap (no tempting first move fails)",
+  "v1.6#85": "dropped: no trap (no tempting first move fails)",
+  "v1.6#86": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#87": "dropped: no trap (no tempting first move fails)",
+  "v1.6#88": "dropped: the measures disagree (A ★6, B ★9, greedy rank 10)",
+  "v1.6#89": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#90": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#91": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#92": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#93": "dropped: the measures disagree (A ★7, B ★10, greedy rank 5)",
+  "v1.6#94": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#95": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#96": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#97": "dropped: independent shots (no move prepares a later one)",
+  "v1.6#98": "dropped: independent shots (no move prepares a later one)"
+ }
+}

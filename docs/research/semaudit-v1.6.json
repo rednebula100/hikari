@@ -1,0 +1,5385 @@
+{
+ "rows": [
+  {
+   "id": 1,
+   "tier": 1,
+   "fen": "8/8/8/5B2/8/8/8/1q6",
+   "goal": {
+    "type": "target",
+    "squares": [
+     1
+    ]
+   },
+   "sol": "f5b1",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:drop+recoil>t[strike]",
+   "idea": "D:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "b",
+    "black": "q"
+   }
+  },
+  {
+   "id": 2,
+   "tier": 1,
+   "fen": "8/8/8/8/8/5Q2/8/7q",
+   "goal": {
+    "type": "target",
+    "squares": [
+     7
+    ]
+   },
+   "sol": "f3h1",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:drop>t[strike]",
+   "idea": "D:drop[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "q",
+    "black": "q"
+   }
+  },
+  {
+   "id": 3,
+   "tier": 1,
+   "fen": "8/8/6r1/8/8/8/2B5/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     46
+    ],
+    "keep": true
+   },
+   "sol": "c2g6",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:drop+recoil>t[strike]",
+   "idea": "D:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "idle",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "b",
+    "black": "r"
+   }
+  },
+  {
+   "id": 4,
+   "tier": 1,
+   "fen": "8/8/5B2/q7/8/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     32
+    ]
+   },
+   "sol": "f6a5@d8",
+   "steps": [
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "C:drop+recoil>t[strike]",
+   "idea": "C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "b",
+    "black": "q"
+   }
+  },
+  {
+   "id": 5,
+   "tier": 1,
+   "fen": "4B3/8/8/1b6/p7/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     24
+    ]
+   },
+   "sol": "e8b5",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "chain"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:chain>t[strike]",
+   "idea": "D:chain[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "b",
+    "black": "bp"
+   }
+  },
+  {
+   "id": 6,
+   "tier": 1,
+   "fen": "8/8/8/1B6/8/8/8/3q4",
+   "goal": {
+    "type": "target",
+    "squares": [
+     3
+    ]
+   },
+   "sol": "b5d1@a4",
+   "steps": [
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "C:drop+recoil>t[strike]",
+   "idea": "C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "b",
+    "black": "q"
+   }
+  },
+  {
+   "id": 7,
+   "tier": 1,
+   "fen": "8/8/8/4N3/7b/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     31
+    ]
+   },
+   "sol": "e5g4",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock-off>t[strike]",
+   "idea": "K:shock-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "n",
+    "black": "b"
+   }
+  },
+  {
+   "id": 8,
+   "tier": 1,
+   "fen": "8/7n/4N3/8/8/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     55
+    ]
+   },
+   "sol": "e6g7",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock-off>t[strike]",
+   "idea": "K:shock-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "n",
+    "black": "n"
+   }
+  },
+  {
+   "id": 9,
+   "tier": 1,
+   "fen": "8/r1B5/8/8/8/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     48
+    ]
+   },
+   "sol": "c7a7@b8",
+   "steps": [
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "C:drop+recoil+recoil-off>tw[strike]",
+   "idea": "C:drop+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "b",
+    "black": "r"
+   }
+  },
+  {
+   "id": 10,
+   "tier": 1,
+   "fen": "8/6q1/8/8/8/8/3B4/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     54
+    ]
+   },
+   "sol": "d2g7@h6",
+   "steps": [
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "C:drop+recoil+recoil-off>tw[strike]",
+   "idea": "C:drop+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "b",
+    "black": "q"
+   }
+  },
+  {
+   "id": 11,
+   "tier": 2,
+   "fen": "2N1r3/8/7Q/8/8/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     60
+    ],
+    "keep": true
+   },
+   "sol": "c8e7",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock-off>t[strike]",
+   "idea": "K:shock-off[strike]",
+   "trap": "-",
+   "constraint": "idle",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "nq",
+    "black": "r"
+   }
+  },
+  {
+   "id": 12,
+   "tier": 2,
+   "fen": "7Q/8/4N3/7b/8/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     39
+    ]
+   },
+   "sol": "e6g5",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock-off>t[strike]",
+   "idea": "K:shock-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "nq",
+    "black": "b"
+   }
+  },
+  {
+   "id": 13,
+   "tier": 2,
+   "fen": "4Q3/8/8/8/7b/8/7N/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     31
+    ]
+   },
+   "sol": "h2g4",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock-off>t[strike]",
+   "idea": "K:shock-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "nq",
+    "black": "b"
+   }
+  },
+  {
+   "id": 14,
+   "tier": 2,
+   "fen": "N7/8/p7/8/8/1Q6/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     40
+    ],
+    "keep": true
+   },
+   "sol": "a8b6",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock-off>t[strike]",
+   "idea": "K:shock-off[strike]",
+   "trap": "-",
+   "constraint": "idle",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "nq",
+    "black": "p"
+   }
+  },
+  {
+   "id": 15,
+   "tier": 2,
+   "fen": "8/8/4R3/8/7b/2B3b1/5p2/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     31
+    ]
+   },
+   "sol": "c3f2@e1",
+   "steps": [
+    {
+     "actor": "C",
+     "mech": [
+      "cascade",
+      "chain",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "C:cascade+chain+recoil+recoil-off>tw[strike]",
+   "idea": "C:chain+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "bbp"
+   }
+  },
+  {
+   "id": 16,
+   "tier": 2,
+   "fen": "8/8/4R3/8/1B5q/6b1/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     31
+    ]
+   },
+   "sol": "b4g3@e1",
+   "steps": [
+    {
+     "actor": "C",
+     "mech": [
+      "cascade",
+      "chain",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "C:cascade+chain+recoil+recoil-off>tw[strike]",
+   "idea": "C:chain+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "bq"
+   }
+  },
+  {
+   "id": 17,
+   "tier": 2,
+   "fen": "8/8/4R3/8/7q/2B3b1/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     31
+    ]
+   },
+   "sol": "c3g3@e1",
+   "steps": [
+    {
+     "actor": "C",
+     "mech": [
+      "cascade",
+      "chain",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "C:cascade+chain+recoil+recoil-off>tw[strike]",
+   "idea": "C:chain+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "bq"
+   }
+  },
+  {
+   "id": 18,
+   "tier": 2,
+   "fen": "8/8/4R3/8/1B5q/6b1/5p2/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     31
+    ]
+   },
+   "sol": "b4f2@e1",
+   "steps": [
+    {
+     "actor": "C",
+     "mech": [
+      "cascade",
+      "chain",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "C:cascade+chain+recoil+recoil-off>tw[strike]",
+   "idea": "C:chain+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "bpq"
+   }
+  },
+  {
+   "id": 19,
+   "tier": 3,
+   "fen": "8/8/8/8/2R1N1q1/6b1/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     22,
+     30
+    ]
+   },
+   "sol": "e4g3 c4g4",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:stomp>t[lane,strike] | S:drop+recoil>t[strike]",
+   "idea": "K:stomp[strike] | S:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "nr",
+    "black": "bq"
+   }
+  },
+  {
+   "id": 20,
+   "tier": 3,
+   "fen": "8/8/8/1qp5/8/3N4/6B1/8",
+   "goal": {
+    "type": "drop",
+    "n": 2,
+    "keep": true
+   },
+   "sol": "d3c5 g2b5@f1",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:stomp>t[lane,strike] | C:drop+recoil>t[strike]",
+   "idea": "K:stomp[strike] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "idle",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "pq"
+   }
+  },
+  {
+   "id": 21,
+   "tier": 3,
+   "fen": "6b1/7b/6P1/8/8/8/8/6R1",
+   "goal": {
+    "type": "target",
+    "squares": [
+     55,
+     62
+    ],
+    "keep": true
+   },
+   "sol": "g6h7 g1g8",
+   "steps": [
+    {
+     "actor": "P",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "P:drop+recoil>t[lane,strike] | S:drop>t[strike]",
+   "idea": "P:drop+recoil[strike] | S:drop[strike]",
+   "trap": "-",
+   "constraint": "idle",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "pr",
+    "black": "bb"
+   }
+  },
+  {
+   "id": 22,
+   "tier": 3,
+   "fen": "8/N7/1rn1B3/8/8/8/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "a7c6 e6a6@c8",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock",
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock+stomp>t[strike] | C:drop+recoil>t[strike]",
+   "idea": "K:shock+stomp[strike] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "nr"
+   }
+  },
+  {
+   "id": 23,
+   "tier": 3,
+   "fen": "8/8/6R1/8/8/6pp/8/6r1",
+   "goal": {
+    "type": "target",
+    "squares": [
+     6,
+     22
+    ]
+   },
+   "sol": "g6g3 g4g1",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "cascade",
+      "chain",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "clear",
+      "relay",
+      "set",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:cascade+chain+recoil>t[clear,relay,set,strike] | S:drop+recoil-off>tw[strike]",
+   "idea": "S:chain+recoil[clear,relay,set,strike] | S:drop+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "r",
+    "black": "ppr"
+   }
+  },
+  {
+   "id": 24,
+   "tier": 3,
+   "fen": "8/6r1/8/6N1/4p3/8/3B4/8",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "g5e4 d2g7@h6",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:stomp>t[lane,strike] | C:drop+recoil+recoil-off>tw[strike]",
+   "idea": "K:stomp[strike] | C:drop+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 25,
+   "tier": 3,
+   "fen": "8/6r1/8/6N1/8/4Bp2/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     54,
+     21
+    ]
+   },
+   "sol": "g5f3 e3g7@h6",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:stomp>t[lane,strike] | C:drop+recoil+recoil-off>tw[strike]",
+   "idea": "K:stomp[strike] | C:drop+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 26,
+   "tier": 3,
+   "fen": "2R5/3p4/2B5/8/8/2b5/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "c6d7 c8c3",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:drop>t[lane,strike] | S:drop>t[strike]",
+   "idea": "D:drop[strike] | S:drop[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "bp"
+   }
+  },
+  {
+   "id": 27,
+   "tier": 3,
+   "fen": "2N5/2q1p3/8/8/8/2R5/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     52,
+     50
+    ]
+   },
+   "sol": "c8e7 c3c7",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:stomp>t[strike] | S:drop+recoil>t[strike]",
+   "idea": "K:stomp[strike] | S:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "nr",
+    "black": "pq"
+   }
+  },
+  {
+   "id": 28,
+   "tier": 3,
+   "fen": "8/8/1p6/8/8/1r2BR2/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     41,
+     17
+    ],
+    "keep": true
+   },
+   "sol": "e3b6 f3b3",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:drop>t[lane,strike] | S:drop>t[strike]",
+   "idea": "D:drop[strike] | S:drop[strike]",
+   "trap": "-",
+   "constraint": "idle",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 29,
+   "tier": 4,
+   "fen": "8/2B2N2/8/7n/7r/8/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "c7h4@d8 f7g5",
+   "steps": [
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "C:drop+recoil>t[strike] | K:shock-off>t[strike]",
+   "idea": "C:drop+recoil[strike] | K:shock-off[strike]",
+   "trap": "K:shock-off>t",
+   "constraint": "none",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "nr"
+   }
+  },
+  {
+   "id": 30,
+   "tier": 4,
+   "fen": "8/8/8/8/1p4R1/p7/3N4/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     25,
+     16
+    ]
+   },
+   "sol": "g4b4 d2b3",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:drop>t[strike] | K:shock-off>t[strike]",
+   "idea": "S:drop[strike] | K:shock-off[strike]",
+   "trap": "K:shock-off>t",
+   "constraint": "none",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "nr",
+    "black": "pp"
+   }
+  },
+  {
+   "id": 31,
+   "tier": 4,
+   "fen": "8/8/8/8/1p5R/p7/3N4/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     25,
+     16
+    ]
+   },
+   "sol": "h4b4 d2b3",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:drop>t[strike] | K:shock-off>t[strike]",
+   "idea": "S:drop[strike] | K:shock-off[strike]",
+   "trap": "K:shock-off>t",
+   "constraint": "none",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "nr",
+    "black": "pp"
+   }
+  },
+  {
+   "id": 32,
+   "tier": 4,
+   "fen": "5r2/4p3/3P4/8/8/8/8/4R3",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "d6e7 e1e7",
+   "steps": [
+    {
+     "actor": "P",
+     "mech": [
+      "cascade",
+      "chain",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "set",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "P:cascade+chain+recoil>t[set,strike] | S:drop>t[strike]",
+   "idea": "P:chain+recoil[set,strike] | S:drop[strike]",
+   "trap": "S:drop>t",
+   "constraint": "none",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "pr",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 33,
+   "tier": 4,
+   "fen": "8/8/8/6B1/8/8/1R3pr1/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     13,
+     14
+    ],
+    "keep": true
+   },
+   "sol": "b2f2 g5f2@h4",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "cascade",
+      "chain",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "set",
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:cascade+chain+recoil>t[set,strike] | C:drop>t[strike]",
+   "idea": "S:chain+recoil[set,strike] | C:drop[strike]",
+   "trap": "C:drop>t",
+   "constraint": "idle",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "br",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 34,
+   "tier": 4,
+   "fen": "8/4b3/7p/6Q1/7B/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     47,
+     52
+    ]
+   },
+   "sol": "g5h6 h4e7",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:drop>t[lane,strike] | D:drop>t[strike]",
+   "idea": "D:drop[strike] | D:drop[strike]",
+   "trap": "D:drop>t",
+   "constraint": "none",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "bq",
+    "black": "bp"
+   }
+  },
+  {
+   "id": 35,
+   "tier": 4,
+   "fen": "8/8/1p6/1r6/8/1R6/5Q2/8",
+   "goal": {
+    "type": "drop",
+    "n": 2,
+    "keep": true
+   },
+   "sol": "b3b5 f2b6",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "chain"
+     ],
+     "effect": "t",
+     "role": [
+      "clear",
+      "set",
+      "strike"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:chain>t[clear,set,strike] | D:drop>t[strike]",
+   "idea": "S:chain[clear,set,strike] | D:drop[strike]",
+   "trap": "D:drop>t",
+   "constraint": "idle",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "qr",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 37,
+   "tier": 4,
+   "fen": "8/8/8/B5p1/5p1q/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     38,
+     31
+    ]
+   },
+   "sol": "a5g5@d8 d8h4",
+   "steps": [
+    {
+     "actor": "C",
+     "mech": [
+      "cascade",
+      "chain",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "clear",
+      "relay",
+      "set",
+      "strike"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "C:cascade+chain+recoil>t[clear,relay,set,strike] | D:drop+recoil-off>tw[strike]",
+   "idea": "C:chain+recoil[clear,relay,set,strike] | D:drop+recoil-off[strike]",
+   "trap": "C:drop+recoil>t",
+   "constraint": "none",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "b",
+    "black": "ppq"
+   }
+  },
+  {
+   "id": 38,
+   "tier": 4,
+   "fen": "8/8/1p6/1r6/8/1R6/5B2/8",
+   "goal": {
+    "type": "drop",
+    "n": 2,
+    "keep": true
+   },
+   "sol": "b3b5 f2b6",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "chain"
+     ],
+     "effect": "t",
+     "role": [
+      "clear",
+      "set",
+      "strike"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:chain>t[clear,set,strike] | D:drop+recoil>t[strike]",
+   "idea": "S:chain[clear,set,strike] | D:drop+recoil[strike]",
+   "trap": "D:drop>t",
+   "constraint": "idle",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "br",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 39,
+   "tier": 5,
+   "fen": "4q3/4p3/8/5N2/4R3/8/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 2,
+    "keep": true
+   },
+   "sol": "e4e7 f5e7",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "cascade",
+      "chain",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:cascade+chain+recoil>t[strike] | K:shock-off>t[strike]",
+   "idea": "S:chain+recoil[strike] | K:shock-off[strike]",
+   "trap": "K:stomp>t",
+   "constraint": "needed",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "nr",
+    "black": "pq"
+   }
+  },
+  {
+   "id": 40,
+   "tier": 5,
+   "fen": "8/8/B7/8/7r/4N1r1/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     31,
+     22
+    ]
+   },
+   "sol": "e3g4 a6g2@f1",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock-off>t[strike] | C:drop+recoil+recoil-off>tw[strike]",
+   "idea": "K:shock-off[strike] | C:drop+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "rr"
+   }
+  },
+  {
+   "id": 41,
+   "tier": 5,
+   "fen": "2R5/8/5B2/4b3/8/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     36
+    ]
+   },
+   "sol": "f6e5 c8c3",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:push>-[set] | S:drop>t[strike]",
+   "idea": "D:push[set] | S:drop[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "b"
+   }
+  },
+  {
+   "id": 42,
+   "tier": 5,
+   "fen": "3Rq1R1/8/8/6B1/8/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     60
+    ]
+   },
+   "sol": "d8e8 g5f8@h6",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:push+recoil>-[set] | C:drop+recoil>t[strike]",
+   "idea": "S:push+recoil[set] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "brr",
+    "black": "q"
+   }
+  },
+  {
+   "id": 43,
+   "tier": 5,
+   "fen": "2R1q1R1/6B1/8/8/8/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     60
+    ]
+   },
+   "sol": "c8e8 g7f8",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:push+recoil>-[set] | D:drop+recoil>t[strike]",
+   "idea": "S:push+recoil[set] | D:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "brr",
+    "black": "q"
+   }
+  },
+  {
+   "id": 44,
+   "tier": 5,
+   "fen": "2R1b1R1/8/5B2/8/8/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     60
+    ]
+   },
+   "sol": "g8e8 f6d8",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:push>-[set] | D:drop>t[strike]",
+   "idea": "S:push[set] | D:drop[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "brr",
+    "black": "b"
+   }
+  },
+  {
+   "id": 45,
+   "tier": 5,
+   "fen": "1R1bq3/8/8/8/8/8/1B6/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     60
+    ]
+   },
+   "sol": "b8d8 b2f8@a3",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "cascade",
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:cascade+push+recoil>-[set] | C:drop+recoil>t[strike]",
+   "idea": "S:push+recoil[set] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "bq"
+   }
+  },
+  {
+   "id": 46,
+   "tier": 5,
+   "fen": "1R2q1R1/8/8/8/8/4B3/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     60
+    ]
+   },
+   "sol": "b8e8 e3f8@h6",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:push+recoil>-[set] | C:drop+recoil+recoil-off>tw[strike]",
+   "idea": "S:push+recoil[set] | C:drop+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "brr",
+    "black": "q"
+   }
+  },
+  {
+   "id": 47,
+   "tier": 5,
+   "fen": "5N2/6rp/5p2/8/8/1B6/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 3
+   },
+   "sol": "f8h7 b3f7 h7f6",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock",
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "relay",
+      "strike"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock+stomp>t[relay,strike] | D:drop+recoil>t[strike] | K:stomp>t[strike]",
+   "idea": "K:shock+stomp[relay,strike] | D:drop+recoil[strike] | K:stomp[strike]",
+   "trap": "C:drop+recoil-off>tw",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "ppr"
+   }
+  },
+  {
+   "id": 48,
+   "tier": 5,
+   "fen": "8/7r/1p4P1/6R1/8/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     41,
+     55
+    ]
+   },
+   "sol": "g6h7 g5g6 g6b6",
+   "steps": [
+    {
+     "actor": "P",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "quiet"
+     ],
+     "effect": "-",
+     "role": [
+      "relay"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "P:drop+recoil>t[lane,strike] | S:quiet>-[relay] | S:drop>t[strike]",
+   "idea": "P:drop+recoil[strike] | S:quiet[relay] | S:drop[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "pr",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 49,
+   "tier": 6,
+   "fen": "2R1q1R1/8/8/8/5B2/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     60
+    ]
+   },
+   "sol": "c8e8 f4f8@h6",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:push+recoil>-[set] | C:drop+recoil+recoil-off>tw[strike]",
+   "idea": "S:push+recoil[set] | C:drop+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "brr",
+    "black": "q"
+   }
+  },
+  {
+   "id": 50,
+   "tier": 6,
+   "fen": "8/8/8/8/8/8/8/N3rn1R",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "h1f1 a1c2 c2e1",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "cascade",
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "relay",
+      "strike"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:cascade+push+recoil>-[set] | K:shock-off>t[relay,strike] | K:stomp>t[strike]",
+   "idea": "S:push+recoil[set] | K:shock-off[relay,strike] | K:stomp[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "nr",
+    "black": "nr"
+   }
+  },
+  {
+   "id": 51,
+   "tier": 6,
+   "fen": "8/8/8/8/7q/3B1p1R/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     31
+    ]
+   },
+   "sol": "h3f3 c3h4@e1",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "cascade",
+      "push"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:cascade+push>-[set] | C:drop+recoil>t[strike]",
+   "idea": "S:push[set] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "pq"
+   }
+  },
+  {
+   "id": 52,
+   "tier": 6,
+   "fen": "8/6B1/8/8/3n4/2r5/8/2R5",
+   "goal": {
+    "type": "target",
+    "squares": [
+     18
+    ]
+   },
+   "sol": "g7d4 c1a1",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "cascade",
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:cascade+push+recoil>-[set] | S:drop>t[strike]",
+   "idea": "D:push+recoil[set] | S:drop[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "nr"
+   }
+  },
+  {
+   "id": 54,
+   "tier": 6,
+   "fen": "8/2N5/3r4/8/8/1p6/B7/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     17,
+     43
+    ]
+   },
+   "sol": "a2b3 c7d5 b3d7@a4",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": [
+      "relay"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock",
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:push>-[relay] | K:shock+stomp>t[strike] | C:drop+recoil>t[strike]",
+   "idea": "D:push[relay] | K:shock+stomp[strike] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 55,
+   "tier": 6,
+   "fen": "B7/8/8/8/8/4n3/8/2N5",
+   "goal": {
+    "type": "target",
+    "squares": [
+     20
+    ]
+   },
+   "sol": "c1d3 a8f3",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock"
+     ],
+     "effect": "-",
+     "role": []
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock>-[] | D:drop+recoil>t[strike]",
+   "idea": "K:shock[] | D:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "n"
+   }
+  },
+  {
+   "id": 56,
+   "tier": 6,
+   "fen": "8/8/8/7p/8/7n/5B1R/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     23,
+     39
+    ],
+    "keep": true
+   },
+   "sol": "h2h3 f2h4 h2h6",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": [
+      "relay",
+      "set"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "clear",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:push>-[relay,set] | D:drop>t[clear,strike] | S:drop>t[strike]",
+   "idea": "S:push[relay,set] | D:drop[clear,strike] | S:drop[strike]",
+   "trap": "-",
+   "constraint": "idle",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "np"
+   }
+  },
+  {
+   "id": 57,
+   "tier": 6,
+   "fen": "8/4B2b/8/7q/7n/8/7R/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     31,
+     39
+    ],
+    "keep": true
+   },
+   "sol": "e7h4 h2h5 g5h6",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "clear",
+      "relay",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:drop>t[clear,relay,strike] | S:push+recoil>-[set] | D:drop+recoil>t[strike]",
+   "idea": "D:drop[clear,relay,strike] | S:push+recoil[set] | D:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "idle",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "bnq"
+   }
+  },
+  {
+   "id": 58,
+   "tier": 6,
+   "fen": "8/8/5B2/8/3n4/2r5/p7/2N5",
+   "goal": {
+    "type": "target",
+    "squares": [
+     18
+    ]
+   },
+   "sol": "f6d4 c1a2",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "cascade",
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": []
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off",
+      "stomp"
+     ],
+     "effect": "bt",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:cascade+push+recoil>-[] | K:shock-off+stomp>bt[strike]",
+   "idea": "D:push+recoil[] | K:shock-off+stomp[strike]",
+   "trap": "K:stomp>b",
+   "constraint": "none",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "npr"
+   }
+  },
+  {
+   "id": 59,
+   "tier": 7,
+   "fen": "7R/8/8/8/2R1N2q/7n/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     23,
+     31
+    ],
+    "keep": true
+   },
+   "sol": "e4g3 c4h4",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock-off>t[lane,strike] | S:drop+recoil>t[strike]",
+   "idea": "K:shock-off[strike] | S:drop+recoil[strike]",
+   "trap": "S:chain+recoil>t",
+   "constraint": "idle",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "nrr",
+    "black": "nq"
+   }
+  },
+  {
+   "id": 60,
+   "tier": 7,
+   "fen": "8/8/5B2/8/3n4/2r5/8/2R5",
+   "goal": {
+    "type": "target",
+    "squares": [
+     18
+    ]
+   },
+   "sol": "f6d4 c1a1",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "cascade",
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:cascade+push+recoil>-[set] | S:drop>t[strike]",
+   "idea": "D:push+recoil[set] | S:drop[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "nr"
+   }
+  },
+  {
+   "id": 61,
+   "tier": 7,
+   "fen": "1R2n1R1/8/8/6B1/8/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     60
+    ]
+   },
+   "sol": "b8e8 g5f8@h6",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "cascade",
+      "chain",
+      "recoil"
+     ],
+     "effect": "w",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:cascade+chain+recoil>w[set] | C:drop>t[strike]",
+   "idea": "S:chain+recoil[set] | C:drop[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "brr",
+    "black": "n"
+   }
+  },
+  {
+   "id": 62,
+   "tier": 7,
+   "fen": "7R/8/8/7r/8/6Bn/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     39,
+     23
+    ]
+   },
+   "sol": "h8h5 g3h4 h6h1",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": [
+      "relay",
+      "set"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "clear",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:push>-[relay,set] | D:drop+recoil>t[clear,strike] | S:drop>t[strike]",
+   "idea": "S:push[relay,set] | D:drop+recoil[clear,strike] | S:drop[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "nr"
+   }
+  },
+  {
+   "id": 63,
+   "tier": 7,
+   "fen": "6B1/8/8/8/8/N1r5/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     18
+    ]
+   },
+   "sol": "a3c4 g8c2@h7",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock"
+     ],
+     "effect": "-",
+     "role": []
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock>-[] | C:drop+recoil>t[strike]",
+   "idea": "K:shock[] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "r"
+   }
+  },
+  {
+   "id": 65,
+   "tier": 7,
+   "fen": "5N2/4p1r1/8/8/8/3B4/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "f8g6 g6e7 d3g8@h7",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock"
+     ],
+     "effect": "-",
+     "role": [
+      "relay"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock>-[relay] | K:stomp>t[lane,strike] | C:drop+recoil+recoil-off>tw[strike]",
+   "idea": "K:shock[relay] | K:stomp[strike] | C:drop+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 66,
+   "tier": 7,
+   "fen": "5N2/6n1/2B2r2/8/8/8/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 2,
+    "keep": true
+   },
+   "sol": "f8e6 c6g6@e8 e6g7",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock"
+     ],
+     "effect": "-",
+     "role": [
+      "relay"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock>-[relay] | C:drop+recoil>t[strike] | K:stomp>t[strike]",
+   "idea": "K:shock[relay] | C:drop+recoil[strike] | K:stomp[strike]",
+   "trap": "-",
+   "constraint": "idle",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "nr"
+   }
+  },
+  {
+   "id": 67,
+   "tier": 7,
+   "fen": "4N3/5q2/3p2P1/7p/8/8/8/5Q2",
+   "goal": {
+    "type": "drop",
+    "n": 3
+   },
+   "sol": "e8d6 g6f7 f1f7",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "P",
+     "mech": [
+      "chain",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "set",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:stomp>t[strike] | P:chain+recoil>t[set,strike] | S:drop>t[strike]",
+   "idea": "K:stomp[strike] | P:chain+recoil[set,strike] | S:drop[strike]",
+   "trap": "S:drop>t",
+   "constraint": "none",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "npq",
+    "black": "ppq"
+   }
+  },
+  {
+   "id": 68,
+   "tier": 7,
+   "fen": "8/2N1n3/3r4/1B6/8/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     52,
+     43
+    ]
+   },
+   "sol": "c7d5 b5d7 d5e7",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock"
+     ],
+     "effect": "-",
+     "role": [
+      "relay"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock>-[relay] | D:drop+recoil>t[strike] | K:stomp>t[strike]",
+   "idea": "K:shock[relay] | D:drop+recoil[strike] | K:stomp[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "nr"
+   }
+  },
+  {
+   "id": 70,
+   "tier": 8,
+   "fen": "4B1R1/6r1/6p1/8/8/8/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "g8g7 e8g6 g8g4",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": [
+      "relay",
+      "set"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "clear",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:push>-[relay,set] | D:drop+recoil>t[clear,strike] | S:drop>t[strike]",
+   "idea": "S:push[relay,set] | D:drop+recoil[clear,strike] | S:drop[strike]",
+   "trap": "D:drop>t",
+   "constraint": "none",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "br",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 71,
+   "tier": 8,
+   "fen": "2r5/8/8/5Nb1/7B/8/6B1/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     58,
+     38
+    ],
+    "keep": true
+   },
+   "sol": "h4g5 f5e7 g2c8@h3",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": []
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:push>-[] | K:stomp>t[lane,strike] | C:drop+recoil>t[strike]",
+   "idea": "D:push[] | K:stomp[strike] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "idle",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bbn",
+    "black": "br"
+   }
+  },
+  {
+   "id": 72,
+   "tier": 8,
+   "fen": "8/8/8/8/8/N1r5/3p1B2/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     18
+    ]
+   },
+   "sol": "f2d2@e1 a3b5",
+   "steps": [
+    {
+     "actor": "C",
+     "mech": [
+      "cascade",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "w",
+     "role": []
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "C:cascade+recoil+recoil-off>w[] | K:shock-off>t[strike]",
+   "idea": "C:recoil+recoil-off[] | K:shock-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 73,
+   "tier": 8,
+   "fen": "3b4/3pp3/8/8/1B1R4/8/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 3
+   },
+   "sol": "b4e7 d4d7",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "cascade",
+      "chain",
+      "drop"
+     ],
+     "effect": "tt",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:drop>t[strike] | S:cascade+chain+drop>tt[strike]",
+   "idea": "D:drop[strike] | S:chain+drop[strike]",
+   "trap": "S:cascade+chain+drop>tt",
+   "constraint": "none",
+   "lure": {
+    "better": 2,
+    "dead": 2
+   },
+   "pieces": {
+    "white": "br",
+    "black": "bpp"
+   }
+  },
+  {
+   "id": 74,
+   "tier": 8,
+   "fen": "8/8/8/8/8/8/8/N3rnR1",
+   "goal": {
+    "type": "target",
+    "squares": [
+     4,
+     5
+    ]
+   },
+   "sol": "g1f1 a1c2 c2e1",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "cascade",
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "relay",
+      "strike"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:cascade+push+recoil>-[set] | K:shock-off>t[relay,strike] | K:stomp>t[strike]",
+   "idea": "S:push+recoil[set] | K:shock-off[relay,strike] | K:stomp[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "nr",
+    "black": "nr"
+   }
+  },
+  {
+   "id": 75,
+   "tier": 8,
+   "fen": "4N3/5q2/3p2P1/3Q3p/8/8/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 3
+   },
+   "sol": "e8d6 g6f7 d5f7",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "P",
+     "mech": [
+      "chain",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "set",
+      "strike"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:stomp>t[strike] | P:chain+recoil>t[set,strike] | D:drop>t[strike]",
+   "idea": "K:stomp[strike] | P:chain+recoil[set,strike] | D:drop[strike]",
+   "trap": "S:drop>t",
+   "constraint": "none",
+   "lure": {
+    "better": 2,
+    "dead": 2
+   },
+   "pieces": {
+    "white": "npq",
+    "black": "ppq"
+   }
+  },
+  {
+   "id": 76,
+   "tier": 8,
+   "fen": "8/8/5B2/8/3n4/2r5/8/3R4",
+   "goal": {
+    "type": "target",
+    "squares": [
+     18
+    ]
+   },
+   "sol": "f6d4 d1a1",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "cascade",
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:cascade+push+recoil>-[set] | S:drop>t[strike]",
+   "idea": "D:push+recoil[set] | S:drop[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "br",
+    "black": "nr"
+   }
+  },
+  {
+   "id": 77,
+   "tier": 8,
+   "fen": "1R2r1R1/8/8/8/8/4B3/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     60
+    ]
+   },
+   "sol": "b8e8 e3f8@h6",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:push>-[set] | C:drop+recoil>t[strike]",
+   "idea": "S:push[set] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "brr",
+    "black": "r"
+   }
+  },
+  {
+   "id": 78,
+   "tier": 8,
+   "fen": "8/8/3r4/8/8/1p2N3/B7/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     17,
+     43
+    ]
+   },
+   "sol": "a2b3 e3d5 b3d7@a4",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": [
+      "relay"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock",
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:push>-[relay] | K:shock+stomp>t[strike] | C:drop+recoil>t[strike]",
+   "idea": "D:push[relay] | K:shock+stomp[strike] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 79,
+   "tier": 9,
+   "fen": "8/4B3/4N3/8/6r1/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     30
+    ],
+    "keep": true
+   },
+   "sol": "e6f4 e7h4",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock"
+     ],
+     "effect": "-",
+     "role": []
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock>-[] | D:drop+recoil>t[strike]",
+   "idea": "K:shock[] | D:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "idle",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "r"
+   }
+  },
+  {
+   "id": 80,
+   "tier": 9,
+   "fen": "8/8/5B2/8/3n4/2r5/8/2N5",
+   "goal": {
+    "type": "target",
+    "squares": [
+     18
+    ]
+   },
+   "sol": "f6d4 c1a2",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "cascade",
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": []
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:cascade+push+recoil>-[] | K:shock-off>t[strike]",
+   "idea": "D:push+recoil[] | K:shock-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "nr"
+   }
+  },
+  {
+   "id": 81,
+   "tier": 9,
+   "fen": "8/6pr/5p2/8/3N4/8/2B5/8",
+   "goal": {
+    "type": "drop",
+    "n": 3
+   },
+   "sol": "d4e6 c2g6 e6g7",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock"
+     ],
+     "effect": "-",
+     "role": [
+      "relay"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "cascade",
+      "chain",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off",
+      "stomp"
+     ],
+     "effect": "tt",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock>-[relay] | D:cascade+chain+recoil>t[strike] | K:shock-off+stomp>tt[strike]",
+   "idea": "K:shock[relay] | D:chain+recoil[strike] | K:shock-off+stomp[strike]",
+   "trap": "D:drop+recoil>t",
+   "constraint": "none",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "ppr"
+   }
+  },
+  {
+   "id": 82,
+   "tier": 9,
+   "fen": "2r5/8/8/5Nb1/8/8/5BB1/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     58,
+     38
+    ],
+    "keep": true
+   },
+   "sol": "f2g5@h4 f5e7 g2c8@h3",
+   "steps": [
+    {
+     "actor": "C",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": []
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "C:push>-[] | K:stomp>t[lane,strike] | C:drop+recoil>t[strike]",
+   "idea": "C:push[] | K:stomp[strike] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "idle",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bbn",
+    "black": "br"
+   }
+  },
+  {
+   "id": 83,
+   "tier": 9,
+   "fen": "8/7R/8/7q/7n/8/7R/3B4",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "d1h5 h7h4 e2h3@f1",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "clear",
+      "relay",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "cascade",
+      "chain",
+      "recoil"
+     ],
+     "effect": "w",
+     "role": [
+      "set"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:drop+recoil>t[clear,relay,strike] | S:cascade+chain+recoil>w[set] | C:drop>t[strike]",
+   "idea": "D:drop+recoil[clear,relay,strike] | S:chain+recoil[set] | C:drop[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "brr",
+    "black": "nq"
+   }
+  },
+  {
+   "id": 84,
+   "tier": 9,
+   "fen": "7b/6q1/8/6N1/8/4B3/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "g5h7 e3g7@h6",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock-off>t[lane,strike] | C:drop+recoil+recoil-off>tw[strike]",
+   "idea": "K:shock-off[strike] | C:drop+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "bq"
+   }
+  },
+  {
+   "id": 85,
+   "tier": 9,
+   "fen": "8/7R/7r/1R6/7b/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     31,
+     47
+    ]
+   },
+   "sol": "h7h6 b5h5 h7h3",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": [
+      "relay",
+      "set"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "clear",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:push>-[relay,set] | S:drop>t[clear,strike] | S:drop>t[strike]",
+   "idea": "S:push[relay,set] | S:drop[clear,strike] | S:drop[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "rr",
+    "black": "br"
+   }
+  },
+  {
+   "id": 86,
+   "tier": 9,
+   "fen": "5N2/6n1/2B2r2/8/8/8/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     54,
+     45
+    ]
+   },
+   "sol": "f8e6 c6g6@e8 e6g7",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock"
+     ],
+     "effect": "-",
+     "role": [
+      "relay"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock>-[relay] | C:drop+recoil>t[strike] | K:stomp>t[strike]",
+   "idea": "K:shock[relay] | C:drop+recoil[strike] | K:stomp[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "nr"
+   }
+  },
+  {
+   "id": 87,
+   "tier": 9,
+   "fen": "8/8/8/1q6/p7/3N3B/8/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     33,
+     24
+    ]
+   },
+   "sol": "d3b4 h3b5@f1",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock-off>t[lane,strike] | C:drop+recoil>t[strike]",
+   "idea": "K:shock-off[strike] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "pq"
+   }
+  },
+  {
+   "id": 88,
+   "tier": 9,
+   "fen": "7R/8/8/7r/7n/6B1/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "h8h5 g3h4 h6h1",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": [
+      "relay",
+      "set"
+     ]
+    },
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "clear",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:push>-[relay,set] | D:drop+recoil>t[clear,strike] | S:drop>t[strike]",
+   "idea": "S:push[relay,set] | D:drop+recoil[clear,strike] | S:drop[strike]",
+   "trap": "D:drop>t",
+   "constraint": "none",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "br",
+    "black": "nr"
+   }
+  },
+  {
+   "id": 89,
+   "tier": 10,
+   "fen": "8/8/8/8/3RnR2/8/7n/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     15,
+     28
+    ]
+   },
+   "sol": "d4e4 h4h2 d4f4",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "cascade",
+      "push",
+      "recoil"
+     ],
+     "effect": "-",
+     "role": [
+      "relay",
+      "set"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:cascade+push+recoil>-[relay,set] | S:drop>t[strike] | S:drop>t[strike]",
+   "idea": "S:push+recoil[relay,set] | S:drop[strike] | S:drop[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "rr",
+    "black": "nn"
+   }
+  },
+  {
+   "id": 90,
+   "tier": 10,
+   "fen": "8/2N5/3rR3/8/8/1p6/B7/8",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "a2b3 c7d5 b3d7@a4",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": [
+      "relay"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock",
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:push>-[relay] | K:shock+stomp>t[strike] | C:drop+recoil>t[strike]",
+   "idea": "D:push[relay] | K:shock+stomp[strike] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bnr",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 91,
+   "tier": 10,
+   "fen": "4q3/4p3/8/5N2/8/4R3/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 2,
+    "keep": true
+   },
+   "sol": "e3e7 f5e7",
+   "steps": [
+    {
+     "actor": "S",
+     "mech": [
+      "cascade",
+      "chain",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "S:cascade+chain+recoil>t[strike] | K:shock-off>t[strike]",
+   "idea": "S:chain+recoil[strike] | K:shock-off[strike]",
+   "trap": "K:stomp>t",
+   "constraint": "needed",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "nr",
+    "black": "pq"
+   }
+  },
+  {
+   "id": 92,
+   "tier": 10,
+   "fen": "6R1/8/8/8/3B1Q2/6p1/6p1/6q1",
+   "goal": {
+    "type": "target",
+    "squares": [
+     14,
+     22
+    ],
+    "keep": true
+   },
+   "sol": "d4g1 g8g3",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "b",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "cascade",
+      "chain",
+      "drop"
+     ],
+     "effect": "tt",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:drop+recoil>b[strike] | S:cascade+chain+drop>tt[strike]",
+   "idea": "D:drop+recoil[strike] | S:chain+drop[strike]",
+   "trap": "D:drop>t",
+   "constraint": "idle",
+   "lure": {
+    "better": 2,
+    "dead": 2
+   },
+   "pieces": {
+    "white": "bqr",
+    "black": "ppq"
+   }
+  },
+  {
+   "id": 93,
+   "tier": 10,
+   "fen": "8/8/8/3Q4/4pNp1/3p4/8/7B",
+   "goal": {
+    "type": "target",
+    "squares": [
+     30,
+     28
+    ]
+   },
+   "sol": "d5e4 f4g2 e4g4",
+   "steps": [
+    {
+     "actor": "D",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": [
+      "relay"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "D:push>-[relay] | K:stomp>t[lane,strike] | S:drop>t[strike]",
+   "idea": "D:push[relay] | K:stomp[strike] | S:drop[strike]",
+   "trap": "K:stomp>b",
+   "constraint": "none",
+   "lure": {
+    "better": 2,
+    "dead": 2
+   },
+   "pieces": {
+    "white": "bnq",
+    "black": "ppp"
+   }
+  },
+  {
+   "id": 94,
+   "tier": 10,
+   "fen": "4N3/5q2/3p1QP1/7p/8/8/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 3
+   },
+   "sol": "e8d6 g6f7 f6f7",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "P",
+     "mech": [
+      "chain",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "set",
+      "strike"
+     ]
+    },
+    {
+     "actor": "S",
+     "mech": [
+      "drop"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:stomp>t[strike] | P:chain+recoil>t[set,strike] | S:drop>t[strike]",
+   "idea": "K:stomp[strike] | P:chain+recoil[set,strike] | S:drop[strike]",
+   "trap": "S:drop>t",
+   "constraint": "none",
+   "lure": {
+    "better": 1,
+    "dead": 1
+   },
+   "pieces": {
+    "white": "npq",
+    "black": "ppq"
+   }
+  },
+  {
+   "id": 95,
+   "tier": 10,
+   "fen": "8/3Q4/B7/8/7p/4N1r1/8/8",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "e3g4 a6g2@f1",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock-off>t[strike] | C:drop+recoil+recoil-off>tw[strike]",
+   "idea": "K:shock-off[strike] | C:drop+recoil+recoil-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bnq",
+    "black": "pr"
+   }
+  },
+  {
+   "id": 96,
+   "tier": 10,
+   "fen": "8/8/3r4/6Q1/5N2/8/2B5/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     43
+    ],
+    "keep": true
+   },
+   "sol": "f4d5 c2d7@a4",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "shock"
+     ],
+     "effect": "-",
+     "role": []
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:shock>-[] | C:drop+recoil>t[strike]",
+   "idea": "K:shock[] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "idle",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bnq",
+    "black": "r"
+   }
+  },
+  {
+   "id": 97,
+   "tier": 10,
+   "fen": "2r5/8/8/5Nb1/8/8/5BB1/8",
+   "goal": {
+    "type": "drop",
+    "n": 2
+   },
+   "sol": "f2g5@h4 f5e7 g2c8@h3",
+   "steps": [
+    {
+     "actor": "C",
+     "mech": [
+      "push"
+     ],
+     "effect": "-",
+     "role": []
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "stomp"
+     ],
+     "effect": "t",
+     "role": [
+      "lane",
+      "strike"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "C:push>-[] | K:stomp>t[lane,strike] | C:drop+recoil>t[strike]",
+   "idea": "C:push[] | K:stomp[strike] | C:drop+recoil[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bbn",
+    "black": "br"
+   }
+  },
+  {
+   "id": 98,
+   "tier": 10,
+   "fen": "5q2/7b/7N/8/8/8/3B4/8",
+   "goal": {
+    "type": "target",
+    "squares": [
+     61,
+     55
+    ]
+   },
+   "sol": "h6f5 d2f8@h6 f5g7",
+   "steps": [
+    {
+     "actor": "K",
+     "mech": [
+      "quiet"
+     ],
+     "effect": "-",
+     "role": [
+      "lane",
+      "relay"
+     ]
+    },
+    {
+     "actor": "C",
+     "mech": [
+      "drop",
+      "recoil",
+      "recoil-off"
+     ],
+     "effect": "tw",
+     "role": [
+      "strike"
+     ]
+    },
+    {
+     "actor": "K",
+     "mech": [
+      "shock-off"
+     ],
+     "effect": "t",
+     "role": [
+      "strike"
+     ]
+    }
+   ],
+   "sig": "K:quiet>-[lane,relay] | C:drop+recoil+recoil-off>tw[strike] | K:shock-off>t[strike]",
+   "idea": "K:quiet[relay] | C:drop+recoil+recoil-off[strike] | K:shock-off[strike]",
+   "trap": "-",
+   "constraint": "none",
+   "lure": {
+    "better": 0,
+    "dead": 0
+   },
+   "pieces": {
+    "white": "bn",
+    "black": "bq"
+   }
+  }
+ ],
+ "sameSol": [
+  [
+   35,
+   38
+  ],
+  [
+   40,
+   95
+  ],
+  [
+   46,
+   77
+  ],
+  [
+   54,
+   90
+  ],
+  [
+   58,
+   80
+  ],
+  [
+   62,
+   88
+  ],
+  [
+   66,
+   86
+  ],
+  [
+   82,
+   97
+  ]
+ ],
+ "sameCanon": [
+  [
+   66,
+   86
+  ],
+  [
+   82,
+   97
+  ]
+ ],
+ "near": [
+  [
+   1,
+   2,
+   2
+  ],
+  [
+   1,
+   3,
+   2
+  ],
+  [
+   1,
+   4,
+   2
+  ],
+  [
+   1,
+   6,
+   2
+  ],
+  [
+   1,
+   7,
+   2
+  ],
+  [
+   1,
+   8,
+   2
+  ],
+  [
+   1,
+   9,
+   2
+  ],
+  [
+   1,
+   10,
+   2
+  ],
+  [
+   2,
+   3,
+   2
+  ],
+  [
+   2,
+   4,
+   2
+  ],
+  [
+   2,
+   6,
+   2
+  ],
+  [
+   2,
+   7,
+   2
+  ],
+  [
+   2,
+   8,
+   2
+  ],
+  [
+   2,
+   9,
+   2
+  ],
+  [
+   2,
+   10,
+   2
+  ],
+  [
+   3,
+   4,
+   2
+  ],
+  [
+   3,
+   6,
+   2
+  ],
+  [
+   3,
+   7,
+   2
+  ],
+  [
+   3,
+   8,
+   2
+  ],
+  [
+   3,
+   9,
+   1
+  ],
+  [
+   3,
+   10,
+   2
+  ],
+  [
+   4,
+   6,
+   1
+  ],
+  [
+   4,
+   7,
+   2
+  ],
+  [
+   4,
+   8,
+   2
+  ],
+  [
+   4,
+   9,
+   2
+  ],
+  [
+   4,
+   10,
+   2
+  ],
+  [
+   4,
+   17,
+   2
+  ],
+  [
+   4,
+   41,
+   2
+  ],
+  [
+   6,
+   7,
+   2
+  ],
+  [
+   6,
+   8,
+   2
+  ],
+  [
+   6,
+   9,
+   2
+  ],
+  [
+   6,
+   10,
+   1
+  ],
+  [
+   6,
+   79,
+   2
+  ],
+  [
+   7,
+   8,
+   2
+  ],
+  [
+   7,
+   9,
+   2
+  ],
+  [
+   7,
+   10,
+   2
+  ],
+  [
+   7,
+   12,
+   2
+  ],
+  [
+   7,
+   13,
+   2
+  ],
+  [
+   8,
+   9,
+   2
+  ],
+  [
+   8,
+   10,
+   2
+  ],
+  [
+   8,
+   12,
+   2
+  ],
+  [
+   8,
+   79,
+   2
+  ],
+  [
+   9,
+   10,
+   2
+  ],
+  [
+   10,
+   79,
+   2
+  ],
+  [
+   11,
+   55,
+   2
+  ],
+  [
+   11,
+   63,
+   2
+  ],
+  [
+   12,
+   13,
+   2
+  ],
+  [
+   12,
+   79,
+   2
+  ],
+  [
+   15,
+   17,
+   2
+  ],
+  [
+   15,
+   18,
+   2
+  ],
+  [
+   16,
+   17,
+   1
+  ],
+  [
+   16,
+   18,
+   1
+  ],
+  [
+   17,
+   18,
+   2
+  ],
+  [
+   20,
+   87,
+   2
+  ],
+  [
+   24,
+   25,
+   2
+  ],
+  [
+   25,
+   84,
+   2
+  ],
+  [
+   29,
+   88,
+   2
+  ],
+  [
+   30,
+   31,
+   1
+  ],
+  [
+   35,
+   38,
+   1
+  ],
+  [
+   39,
+   91,
+   1
+  ],
+  [
+   40,
+   95,
+   2
+  ],
+  [
+   41,
+   44,
+   2
+  ],
+  [
+   42,
+   43,
+   2
+  ],
+  [
+   42,
+   46,
+   2
+  ],
+  [
+   42,
+   49,
+   2
+  ],
+  [
+   42,
+   61,
+   2
+  ],
+  [
+   43,
+   44,
+   2
+  ],
+  [
+   43,
+   46,
+   2
+  ],
+  [
+   43,
+   49,
+   1
+  ],
+  [
+   44,
+   45,
+   2
+  ],
+  [
+   44,
+   49,
+   2
+  ],
+  [
+   45,
+   46,
+   2
+  ],
+  [
+   46,
+   49,
+   2
+  ],
+  [
+   46,
+   61,
+   2
+  ],
+  [
+   46,
+   77,
+   1
+  ],
+  [
+   46,
+   83,
+   2
+  ],
+  [
+   50,
+   62,
+   2
+  ],
+  [
+   50,
+   74,
+   1
+  ],
+  [
+   50,
+   88,
+   2
+  ],
+  [
+   52,
+   60,
+   1
+  ],
+  [
+   52,
+   76,
+   2
+  ],
+  [
+   52,
+   80,
+   2
+  ],
+  [
+   54,
+   68,
+   2
+  ],
+  [
+   54,
+   78,
+   1
+  ],
+  [
+   54,
+   90,
+   1
+  ],
+  [
+   55,
+   63,
+   2
+  ],
+  [
+   57,
+   83,
+   2
+  ],
+  [
+   58,
+   60,
+   2
+  ],
+  [
+   58,
+   76,
+   2
+  ],
+  [
+   58,
+   80,
+   1
+  ],
+  [
+   60,
+   76,
+   1
+  ],
+  [
+   60,
+   80,
+   1
+  ],
+  [
+   61,
+   77,
+   2
+  ],
+  [
+   61,
+   83,
+   2
+  ],
+  [
+   62,
+   88,
+   1
+  ],
+  [
+   63,
+   66,
+   2
+  ],
+  [
+   63,
+   72,
+   2
+  ],
+  [
+   63,
+   80,
+   2
+  ],
+  [
+   63,
+   86,
+   2
+  ],
+  [
+   66,
+   80,
+   2
+  ],
+  [
+   66,
+   86,
+   0
+  ],
+  [
+   67,
+   75,
+   1
+  ],
+  [
+   67,
+   94,
+   1
+  ],
+  [
+   71,
+   82,
+   1
+  ],
+  [
+   71,
+   97,
+   1
+  ],
+  [
+   74,
+   77,
+   2
+  ],
+  [
+   75,
+   94,
+   1
+  ],
+  [
+   76,
+   80,
+   1
+  ],
+  [
+   78,
+   90,
+   2
+  ],
+  [
+   80,
+   86,
+   2
+  ],
+  [
+   82,
+   97,
+   0
+  ]
+ ],
+ "sameSig": [
+  [
+   1,
+   3
+  ],
+  [
+   4,
+   6
+  ],
+  [
+   7,
+   8,
+   11,
+   12,
+   13,
+   14
+  ],
+  [
+   9,
+   10
+  ],
+  [
+   15,
+   16,
+   17,
+   18
+  ],
+  [
+   24,
+   25
+  ],
+  [
+   26,
+   28
+  ],
+  [
+   30,
+   31
+  ],
+  [
+   39,
+   91
+  ],
+  [
+   40,
+   95
+  ],
+  [
+   46,
+   49
+  ],
+  [
+   50,
+   74
+  ],
+  [
+   52,
+   60,
+   76
+  ],
+  [
+   54,
+   78,
+   90
+  ],
+  [
+   55,
+   79
+  ],
+  [
+   62,
+   70,
+   88
+  ],
+  [
+   63,
+   96
+  ],
+  [
+   66,
+   86
+  ],
+  [
+   67,
+   94
+  ],
+  [
+   82,
+   97
+  ]
+ ],
+ "sameIdea": [
+  [
+   1,
+   3
+  ],
+  [
+   4,
+   6
+  ],
+  [
+   7,
+   8,
+   11,
+   12,
+   13,
+   14
+  ],
+  [
+   9,
+   10
+  ],
+  [
+   15,
+   16,
+   17,
+   18
+  ],
+  [
+   19,
+   27
+  ],
+  [
+   24,
+   25
+  ],
+  [
+   26,
+   28
+  ],
+  [
+   30,
+   31
+  ],
+  [
+   39,
+   91
+  ],
+  [
+   40,
+   84,
+   95
+  ],
+  [
+   42,
+   45
+  ],
+  [
+   46,
+   49
+  ],
+  [
+   50,
+   74
+  ],
+  [
+   51,
+   77
+  ],
+  [
+   52,
+   60,
+   76
+  ],
+  [
+   54,
+   78,
+   90
+  ],
+  [
+   55,
+   79
+  ],
+  [
+   63,
+   96
+  ],
+  [
+   66,
+   86
+  ],
+  [
+   67,
+   94
+  ],
+  [
+   70,
+   88
+  ],
+  [
+   82,
+   97
+  ]
+ ]
+}

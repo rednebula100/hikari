@@ -2,8 +2,9 @@
 // of a person (src/content/hardness.ts). Shared by generate.ts (the archive) and its worker threads.
 import { fromFen, toFen, file, rank, sq, name, type Kind, type Piece } from '../../src/engine/rules.ts'
 import { rng } from '../../src/engine/ai.ts'
-import { solve, shape, effort, type Shape } from '../../src/content/hardness.ts'
-import type { Goal } from '../../src/content/puzzle.ts'
+import { solve, shape, effort, natural as looks, type Shape } from '../../src/content/hardness.ts'
+import { targetMoves, targetStep, ukey, type Goal } from '../../src/content/puzzle.ts'
+import { meaning, interlocked, shallowGap, type Meaning } from './semantics.ts'
 
 export interface Genome { fen: string; goal: Goal; depth: number }
 export interface Scored extends Genome {
@@ -13,8 +14,14 @@ export interface Scored extends Genome {
   /** effort of the model person on the bare position (no seals) */
   effort: number
   firstTry: number
-  /** the descriptor cell (MAP-Elites): depth / distinct pieces / mechanic */
+  /** the descriptor cell (MAP-Elites): depth | idea | trap | effort band. The idea is the solution's meaning
+   *  (semantics.ts), so two positions with the same idea compete for one cell instead of filling two. */
   cell: string
+  meaning: Meaning
+  /** cue-free search gap (semantics.shallowGap) */
+  gap: { rank: number; above: number; space: number }
+  /** why the problem has the keep constraint, if it has one: the obvious route loses a piece */
+  keepWhy?: string
   quality: number
   pieces: number
 }
@@ -46,10 +53,10 @@ export function randomGenome(R: () => number): Genome | null {
 }
 function randomGoal(b: Board, R: () => number): Goal {
   const blacks = b.map((x, s) => (x?.side === 'b' ? s : -1)).filter(s => s >= 0)
-  const keep = R() < .3
-  if (R() < .3 && blacks.length >= 2) return { type: 'drop', n: Math.min(blacks.length, 2 + Math.floor(R() * 2)), ...(keep ? { keep } : {}) }
+  // never a random constraint: evaluate() adds "lose nothing" only where dropping it lets a more natural route in
+  if (R() < .3 && blacks.length >= 2) return { type: 'drop', n: Math.min(blacks.length, 2 + Math.floor(R() * 2)) }
   const shuffled = blacks.sort(() => R() - .5)
-  return { type: 'target', squares: shuffled.slice(0, R() < .55 ? 1 : 2), ...(keep ? { keep } : {}) }
+  return { type: 'target', squares: shuffled.slice(0, R() < .55 ? 1 : 2) }
 }
 /** One queen a side at most, two of anything else, no two white bishops on one colour, no more than nine pieces. */
 export function natural(b: Board): boolean {
@@ -95,21 +102,39 @@ export function mechanic(sh: Shape): typeof MECH[number] {
   return 'direct'
 }
 /**
- * Evaluate a genome. Eligible only if: exactly one solving line, none shorter, every move needed, the order matters.
- * Quality: log effort of the model person on the bare position, a little credit for economy (fewer pieces).
+ * Evaluate a genome. Eligible only if: exactly one solving line, none shorter, every move needed, the order matters,
+ * and (more than one move) the moves interlock: each but the last does something for a later one.
+ * The constraint "lose nothing of mine" is never chosen at random: if the bare problem has several solutions, the
+ * constraint is tried, and kept only when it leaves one and the solutions it forbids start with a move that looks
+ * more natural than the true key (the obvious route costs a piece: the constraint is the problem's thought).
  */
-export function evaluate(g: Genome, seed = 1): Scored | null {
-  const tree = solve(g.fen, g.depth, g.goal, 'clash', 400_000)
-  if (tree.solutions.length !== 1 || tree.shorter) return null
+export function evaluate(g0: Genome, seed = 1): Scored | null {
+  let g: Genome = { ...g0, goal: { ...g0.goal } as Goal }
+  if (g.goal.type !== 'mate') delete (g.goal as { keep?: boolean }).keep
+  let tree = solve(g.fen, g.depth, g.goal, 'clash', 400_000), keepWhy: string | undefined
+  if (tree.shorter || !tree.solutions.length) return null
+  if (tree.solutions.length > 1) {
+    if (tree.solutions.length > 6 || g.goal.type === 'mate') return null
+    const kg = { ...g.goal, keep: true } as Goal, kt = solve(g.fen, g.depth, kg, 'clash', 400_000)
+    if (kt.solutions.length !== 1 || kt.shorter) return null
+    const key = kt.solutions[0][0], start = fromFen(g.fen)
+    const nat = (u: string) => { const m = targetMoves(start).find(x => ukey(x) === u)!; return looks(start, m, targetStep(start, m).out, start, g.goal, true) }
+    const lures = [...new Set(tree.solutions.map(s => s[0]).filter(u => u !== key))].filter(u => nat(u) > nat(key))
+    if (!lures.length) return null // the constraint would only prune, not make anyone think
+    keepWhy = lures[0]; g = { ...g, goal: kg }; tree = kt
+  }
   const sol = tree.solutions[0], sh = shape(g.fen, g.goal, sol)
   if (g.depth > 1 && (!sh.allNeeded || !sh.ordered)) return null
+  const mn = meaning(g.fen, g.goal, sol, tree)
+  if (g.depth > 1 && !interlocked(mn.steps)) return null
   const e = effort(g.fen, g.depth, g.goal, { preview: true, declare: false }, 40, seed)
+  const gap = shallowGap(g.fen, g.goal, sol, tree.lines)
   const pieces = g.fen.split(' ')[0].replace(/[^a-zA-Z]/g, '').length
-  // difficulty is a dimension of the archive (bands doubling in effort), so every level of difficulty is kept;
-  // quality within a cell is elegance: few pieces, more than one piece at work, a rich mix of mechanics, no piece
-  // doing everything alone, and a first idea that does not already work
-  const quality = -.12 * pieces + (sh.pieces >= 2 ? .6 : 0) + .25 * sh.mech.filter(m => m !== 'quiet').length - (sh.sameTwice ? .4 : 0) + .3 * (1 - e.firstTry)
-  const cell = g.depth + '/' + Math.min(3, sh.pieces) + '/' + mechanic(sh) + '/' + band(e.mean)
-  return { ...g, sol, solutions: 1, shape: sh, effort: e.mean, firstTry: e.firstTry, cell, quality, pieces }
+  const roles = new Set(mn.steps.flatMap(s => s.role.filter(r => r !== 'strike'))).size
+  // quality within a cell is elegance: few pieces, more than one piece at work, moves that do things for each other,
+  // first moves that look better and fail (a real trap), and no piece doing everything alone
+  const quality = -.12 * pieces + (sh.pieces >= 2 ? .5 : 0) + .3 * roles + .25 * Math.min(4, mn.lure.dead) + .15 * Math.min(6, gap.above) - (sh.sameTwice ? .3 : 0) + (keepWhy ? .3 : 0)
+  const cell = g.depth + '§' + mn.idea + '§' + mn.trap + '§' + band(e.mean)
+  return { ...g, sol, solutions: 1, shape: sh, effort: e.mean, firstTry: e.firstTry, cell, quality, pieces, meaning: mn, gap, ...(keepWhy ? { keepWhy } : {}) }
 }
 export { rng }
