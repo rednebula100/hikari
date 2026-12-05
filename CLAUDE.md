@@ -22,19 +22,24 @@ board. TypeScript + three.js + Rapier + GSAP + Vite, static on GitHub Pages; ran
 - Balance probe: `WALLS=1 npx tsx tools/fun-stats.ts <games> <levelW> <levelB>` (bot self-play: results, lengths, mechanics)
 - Lift machine: `node tools/assets/machine.mjs` (gears from @rulecad/gears, throws on interference)
 - Steam engine: `blender -b --python tools/assets/export-steam.py -- <stl> tools/assets/out/steam.glb`, then seal
+- Shop thumbnails: start `hikari-still` (port 5181, no HMR, restart it after code edits), front its tab, then
+  `await shou.photograph(['id', ...])` in the console (all products without arguments); files land in `public/shop/`
+- Move marks probe: `npx tsx tools/gradeprobe.ts` (self-play, time per grade, mark distribution)
 
 ## Map
 - `src/engine/` rules (`rules.ts`: FEN incl. `~n` collapse and `#…` home walls, `make`, check = "king can be pushed off"),
-  `collide.ts` (event-driven line simulation), `ai.ts` (alpha-beta, `skillFor(rating)`, `deep()` = 매우 어려움), `lessons.ts`
+  `collide.ts` (event-driven line simulation), `ai.ts` (alpha-beta, `skillFor(rating)`, `deep()` = 매우 어려움), `grade.ts` + `grade.worker.ts` (move marks by expected points), `lessons.ts`
   (the tutorial: legend, chess, physics, fate of the board, a scripted game)
 - `src/content/` puzzles (+ `puzzle.ts` solver), `hardness.ts` (exact solver, model person, strategy portfolio, solution
-  shape), `works.ts` (문제 공방 checks, C+), `catalog.ts` (shop items), codex, OST
+  shape), `works.ts` (문제 공방 checks, C+), `catalog.ts` (products, collections, `migrateOwned`/`migrateLook` for old purchases), codex, OST
 - `src/render/` `stage.ts` (scene, animation, input), `squash.ts` (squash and stretch, length contraction, any axis),
   `formulae.ts` (formulas in the air: the physics as an effect, apart from the chalk), `lift.ts` (machine hall), `turntable.ts` (record players),
   `worlds.ts`, `sealed.ts` (AES-GCM model loader), `props.ts` (phone, steam engine slider-crank), `chalk.ts` + `ink.ts`
-  (the chalk grammar: one meaning per colour and shape, spec §8), `skins.ts` (what a set or board does: entrance, dust,
-  sparks, walls), `showcase.ts` (the 3D display case of the shop and 꾸미기, its own overlay canvas)
-- `src/ui/` `app.ts` (the controller: screens, play, puzzles, online, listening room), `dev.ts` (developer mode:
+  (the chalk grammar: one meaning per colour and shape, spec §8), `skins.ts` (what a look does: entrance, dust,
+  sparks, walls, give), the products: `sets.ts` (piece materials and auras), `tiles.ts` (tile interiors, arrivals, the
+  shared `SKY` of stars and constellations), `frames.ts`, `effects.ts` (collision effects), `classic.ts` (sealed
+  model set), `fxlib.ts` (shader patching, noise, textures)
+- `src/ui/` `app.ts` (the controller: screens, play, puzzles, online, listening room), `thumbs.ts` (dev: photographs the shop's thumbnails), `dev.ts` (developer mode:
   click the phone, dial 3757), `workshop.ts` (문제 공방 rooms), `credits.ts` (rolling credits, studio cards), `feats.ts`
   (업적, each pays p), `wallet.ts` (운동량 p, the currency), `coins.ts` (the purse: every reward
   flies in as coins, listening to the wallet), `cradle.ts`
@@ -78,6 +83,11 @@ board. TypeScript + three.js + Rapier + GSAP + Vite, static on GitHub Pages; ran
 - GitHub Pages gzips binary files: never trust `content-length` when streaming (see `sealed.ts`).
 - A light that appears or disappears (visible toggled, added late) changes the light count and recompiles every material
   in view: keep lights present and dark (intensity 0). Warm new models with `stage.warm` (draws off screen too).
+- Shader patches: `head` goes into the vertex shader too (no `fwidth` there: use `fragHead`); never name a local
+  `v`, `n` or `pos` in a body that may run on a transmission material (three.js declares them in the same scope).
+- Point particles are sized in pixels: shaped sprites (shards, petals) need few grains or they merge into a blob.
+- The browser pane refuses Blob request bodies (fetch fails): post an ArrayBuffer.
+- Shop and 꾸미기 are separate rooms over one gallery (`openGallery('shop' | 'look')`); 꾸미기 shows only owned items.
 - Move keys: `ukey` names a cushion's bend (`e1b4@a5`); `uci` alone is ambiguous for bishops.
 - Ratings for Google accounts need Firestore write permission for the server's service account (Cloud Datastore User).
 - A finished version is committed, pushed and deployed (GitHub Pages, Render) with a Korean report; never force-push.

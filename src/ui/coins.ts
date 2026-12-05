@@ -1,5 +1,11 @@
-// The purse (v1.7): one display for 운동량 p and one way rewards reach it, for problems, feats, wins, discoveries
-// and the shop alike. It listens to the wallet (wallet.on), so no caller has to remember to show anything.
+// The purse (v1.7, v1.8): one display for 운동량 p and one way rewards are shown, for problems, feats, wins,
+// discoveries and the shop alike. It listens to the wallet (wallet.on), so no caller has to remember to show anything:
+// paying (wallet.ts) and showing (here) never share code.
+//
+// v1.8: money is on screen only where it is used. In the shop and 꾸미기 (body.gallery) the purse stands in the corner
+// and rewards fly into it as coins. Everywhere else there is no purse: a reward is struck into the result it belongs
+// to (the solved problem's card, the game's record, a feat's line), as a coin and a counted "+n", with the sound of
+// struck metal. A result says where with a [data-reward] slot; without one the reward is struck beside the last toast.
 //
 // A reward is a handful of coins: they burst out where the reward was earned, hang for a breath, then fly in a
 // curve into the purse, one after another. Each arrival bumps the purse, ticks a rising note and counts the number
@@ -9,17 +15,24 @@
 // vector arrow (momentum is a vector).
 import { wallet } from './wallet'
 
+// v1.8: a struck coin. A reeded edge, a raised rim lit from the upper left, a satin field inside a ring of beads, and the
+// device in relief (each line drawn three times: a shadow below right, a highlight above left, the face between):
+// an italic p under its vector arrow.
+const RELIEF = (d: string, w: number) => `<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${w}"><path d="${d}" stroke="#5b3d0f" transform="translate(.7 .9)"/><path d="${d}" stroke="#fff3cf" transform="translate(-.5 -.6)" stroke-opacity=".85"/><path d="${d}" stroke="#c99743"/></g>`
+const P_GLYPH = 'M-3.5 -6 L-8.5 15 M-3.2 -5.6 C1 -8.6 9.6 -8.2 8.4 -1.6 C7.4 3.8 0.6 5 -5.4 2.6'
 export const COIN_SVG = (size: number) => `<svg viewBox="-32 -32 64 64" width="${size}" height="${size}" aria-hidden="true">
-<defs><radialGradient id="cg" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fff1c9"/><stop offset=".45" stop-color="#e3bd6c"/><stop offset="1" stop-color="#8a6326"/></radialGradient></defs>
-<circle r="30" fill="url(#cg)"/><circle r="30" fill="none" stroke="#6d4c1a" stroke-width="2" stroke-dasharray="2.2 2.4"/>
-<circle r="24.5" fill="none" stroke="#7a5620" stroke-width="1.4" opacity=".8"/>
-<path d="M-19 -6 A20 20 0 0 1 -6 -19" fill="none" stroke="#5b3e12" stroke-width="2.6" stroke-linecap="round"/>
-<path d="M19 6 A20 20 0 0 1 6 19" fill="none" stroke="#5b3e12" stroke-width="2.6" stroke-linecap="round"/>
-<text x="0" y="10" text-anchor="middle" font-family="'Cambria Math','Times New Roman',serif" font-style="italic" font-weight="700" font-size="30" fill="#4a3210">p</text>
-<path d="M-6 -15 H6 M2.5 -18 L6.5 -15 L2.5 -12" fill="none" stroke="#4a3210" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<defs><linearGradient id="c8r" x1="-20" y1="-30" x2="20" y2="30" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff2c4"/><stop offset=".45" stop-color="#d9ab55"/><stop offset="1" stop-color="#7a5519"/></linearGradient>
+<radialGradient id="c8f" cx="-6" cy="-8" r="34" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#f3d38c"/><stop offset=".6" stop-color="#d2a14c"/><stop offset="1" stop-color="#a9782c"/></radialGradient></defs>
+<circle r="31.5" fill="#4d330b"/><circle r="30.5" fill="url(#c8r)"/>
+<circle r="30" fill="none" stroke="#5b3d0f" stroke-opacity=".5" stroke-width="2" stroke-dasharray=".9 1.2"/>
+<circle r="25.5" fill="#6b4a14"/><circle r="24.6" fill="url(#c8f)"/>
+<circle r="24.6" fill="none" stroke="#fff0c4" stroke-opacity=".35" stroke-width=".8" transform="translate(.6 .8)"/>
+<g fill="#b8873a" stroke="#fff0c4" stroke-opacity=".45" stroke-width=".35"><circle cx="21.20" cy="0.00" r=".85"/><circle cx="20.67" cy="4.72" r=".85"/><circle cx="19.10" cy="9.20" r=".85"/><circle cx="16.57" cy="13.22" r=".85"/><circle cx="13.22" cy="16.57" r=".85"/><circle cx="9.20" cy="19.10" r=".85"/><circle cx="4.72" cy="20.67" r=".85"/><circle cx="0.00" cy="21.20" r=".85"/><circle cx="-4.72" cy="20.67" r=".85"/><circle cx="-9.20" cy="19.10" r=".85"/><circle cx="-13.22" cy="16.57" r=".85"/><circle cx="-16.57" cy="13.22" r=".85"/><circle cx="-19.10" cy="9.20" r=".85"/><circle cx="-20.67" cy="4.72" r=".85"/><circle cx="-21.20" cy="0.00" r=".85"/><circle cx="-20.67" cy="-4.72" r=".85"/><circle cx="-19.10" cy="-9.20" r=".85"/><circle cx="-16.57" cy="-13.22" r=".85"/><circle cx="-13.22" cy="-16.57" r=".85"/><circle cx="-9.20" cy="-19.10" r=".85"/><circle cx="-4.72" cy="-20.67" r=".85"/><circle cx="-0.00" cy="-21.20" r=".85"/><circle cx="4.72" cy="-20.67" r=".85"/><circle cx="9.20" cy="-19.10" r=".85"/><circle cx="13.22" cy="-16.57" r=".85"/><circle cx="16.57" cy="-13.22" r=".85"/><circle cx="19.10" cy="-9.20" r=".85"/><circle cx="20.67" cy="-4.72" r=".85"/></g>
+${RELIEF('M-7 -13.5 H7 M3.2 -16.8 L7.4 -13.5 L3.2 -10.2', 2.1)}
+${RELIEF(P_GLYPH, 3.2)}
 </svg>`
 
-interface Sound { coin(i: number): void; tick(): void }
+interface Sound { coin(i: number): void; tick(): void; mint(n?: number): void }
 const ease = (u: number) => u * u * (3 - 2 * u)
 
 export class Purse {
@@ -33,6 +46,10 @@ export class Purse {
   private plusT = 0
   private raf = 0
   private quiet = false
+  /** rewards waiting to be struck into the result they belong to (outside the shop) */
+  private due = 0
+  private dueT = 0
+  private struck: { el: HTMLElement; n: number; shown: number; raf: number } | null = null
   /** where the next reward comes from (screen px); used once, then the default (the middle of the screen) */
   private source: { x: number; y: number } | null = null
 
@@ -54,6 +71,7 @@ export class Purse {
   private onChange(p: number, delta: number) {
     if (delta < 0) { this.target = p; this.el.classList.remove('spend'); void this.el.offsetWidth; this.el.classList.add('spend'); this.count(); return }
     this.target = p
+    if (!document.body.classList.contains('gallery')) { this.shown = p; this.paint(); this.source = null; if (!this.quiet) this.strike(delta); return }
     if (this.quiet || matchMedia('(prefers-reduced-motion: reduce)').matches) { this.shown = p; this.paint(); return }
     // the "+" label adds up while a run is going
     this.run = (this.flying > 0 || performance.now() - this.plusT < 1400 ? this.run : 0) + delta
@@ -98,6 +116,38 @@ export class Purse {
     this.sound.coin(i)
     this.el.classList.remove('bump'); void this.el.offsetWidth; this.el.classList.add('bump')
     if (this.flying === 0) window.setTimeout(() => { if (this.flying === 0 && performance.now() - this.plusT > 1300) this.el.classList.remove('earn') }, 1500)
+  }
+  /** A reward outside the shop: gathered for a moment (a solve pays the problem, a feat and a discovery together),
+   *  then struck into the result on screen. */
+  private strike(delta: number) {
+    this.due += delta
+    clearTimeout(this.dueT)
+    this.dueT = window.setTimeout(() => this.place(), 380)
+  }
+  private place(tries = 0) {
+    const slots = [...document.querySelectorAll<HTMLElement>('[data-reward]')].filter(e => (e.parentElement ?? e).offsetParent !== null)
+    let slot = slots[slots.length - 1]
+    // a result that is still being drawn gets a moment; then the last toast, then a mark of its own
+    if (!slot && tries < 6) { this.dueT = window.setTimeout(() => this.place(tries + 1), 250); return }
+    if (!slot) { const t = document.getElementById('toast'); if (t && t.offsetParent !== null) { slot = document.createElement('span'); slot.dataset.reward = ''; t.appendChild(slot) } }
+    if (!slot) { slot = document.createElement('div'); slot.className = 'reward-float'; slot.dataset.reward = ''; document.body.appendChild(slot); window.setTimeout(() => slot!.remove(), 3200) }
+    const n = this.due; this.due = 0
+    if (this.struck && this.struck.el.isConnected && slot.contains(this.struck.el)) { this.struck.n += n; this.count2(); this.sound.mint(2); return }
+    const el = document.createElement('span'); el.className = 'reward'; el.innerHTML = `<i class="coin">${COIN_SVG(26)}</i><b>+0</b><small>p</small>`
+    slot.appendChild(el)
+    this.struck = { el, n, shown: 0, raf: 0 }
+    window.setTimeout(() => { this.sound.mint(Math.min(5, 1 + Math.round(Math.sqrt(n) / 3))); this.count2() }, 160)
+  }
+  /** the struck "+n" counts up to the reward */
+  private count2() {
+    const st = this.struck; if (!st) return
+    cancelAnimationFrame(st.raf)
+    const from = st.shown, to = st.n, t0 = performance.now(), dur = 650, b = st.el.querySelector('b')!
+    const step = (now: number) => {
+      const u = Math.min(1, (now - t0) / dur); st.shown = Math.round(from + (to - from) * ease(u)); b.textContent = '+' + st.shown.toLocaleString()
+      if (u < 1) st.raf = requestAnimationFrame(step)
+    }
+    st.raf = requestAnimationFrame(step)
   }
   /** count toward the target without coins (spending) */
   private count() {

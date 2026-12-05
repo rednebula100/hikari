@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.8.0. the gallery, the deep sky, marks for moves, a book of many pieces (2026-12-05)
+- **A shop and a wardrobe, one system** (spec §14, docs/DESIGN-v1.8.md): 62 products (50 paid) in five kinds:
+  pieces, tiles, frames, effects (entrance, collision and fall, sold apart) and six collections at four fifths of
+  what is still missing. Every set is the original form with a material of its own or a vetted model (the classic
+  marble set, Poly Haven CC0, sealed); nothing is cruder than the default. The board is the display: a product is
+  tried on the real board, each tile arrives with its own transition, walls rise and fall at a click on their floor
+  that stays in view, effects play where they happen. Thumbnails are photographed in the game itself. The shop sells
+  everything; 꾸미기 holds only what you own and wears it at a click.
+- **심우주, the observatory with the lamp off:** near black glass over a long way down: a faint galactic band cut
+  by a dust lane, far spiral galaxies, stars that drift each on its own orbit (the bright ones with six diffraction
+  spikes), meteors, a star chart engraved on smoked graphite. With it the 일식 set (black glass with a corona, platinum
+  with starlight, orbiting motes), the 관측창 frame (black anodised metal, an hour scale, breathing status lights),
+  and the 워프 entrance, 펄서 collision and 특이점 fall.
+- **Constellations that are drawn:** five stars each on its own orbit, joined line by line as by hand; each star
+  lights as the line reaches it, the figure holds, the lines fade, the stars stay. The 천문대 sky turns three times
+  faster and has meteors.
+- **Money only where it is spent:** the purse stands in the shop and 꾸미기 alone. A reward is struck into the result
+  it belongs to (the solved problem, the game record, the feat, the discovery) with a minted coin and a metallic ring;
+  the paying and the showing share no code.
+- **Marks for moves** (spec §15-c): !!, !, !?, ?!, ?, ?? and a rare !!! by expected points. A brilliant move needs an
+  idea the short look rejects and the deep search proves; decided positions get no good marks. Shown live against
+  the AI, after the game in ranked play, never in problems or the notebook. Graded in a worker.
+- **A book where several pieces work** (spec §16-g): one-piece problems at ★4 and ★5 down to 1 and 0. Seals are
+  chosen by counterfactual replay, and 盲 and 宣 stay only if the problem, measured under the seal, keeps its star
+  (17 removed, one of them would have moved a ★5 to ★7). 99 problems, 97 distinct ideas, no repeated solution or
+  near position.
+- Fixed: the crystal frame never compiled (its shader named a variable the transmission code also declares); the
+  classic set photographed empty; shaped falls (shards, petals, snowflakes) melted into white blobs; prism and wave
+  collisions were nearly invisible; squash and chalk fixes carried over from the v1.7 report.
+
 ## 1.7.0. composition: every problem its own idea, a chalk grammar with channels, physics in the air (2026-12-05)
 - **Why the same problems kept coming back** (spec PART IV-c): fixes treated symptoms while five structures stayed:
   proxies measured instead of the property (book variety by descriptors, not ideas), a validator that shared the

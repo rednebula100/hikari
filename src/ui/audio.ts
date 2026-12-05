@@ -70,6 +70,22 @@ export class Sound {
   /** a coin reaching the purse: a bright bell a semitone higher for each coin of the run */
   coin(i: number) { const f = 1568 * Math.pow(2, Math.min(i, 14) / 12); this.tone(f, .16, 'sine', .045); this.tone(f * 2.01, .07, 'triangle', .012); }
   tick() { this.tone(1500, .03, 'sine', .03); }
+  // ── v1.8: the products' own sounds and the mint (all synthesized) ──
+  /** a small bell: inharmonic partials of a struck bronze bell (hum, prime, tierce, quint, nominal) */
+  chime(pitch = 1, vol = .05) { [.5, 1, 1.183, 1.506, 2, 2.514].forEach((r, i) => this.tone(880 * pitch * r, 1.6 - i * .18, 'sine', vol * [.5, 1, .6, .35, .5, .2][i], { attack: .003 })) }
+  /** glass struck lightly: a high ping and its octave, short */
+  ping(pitch = 1) { this.tone(2637 * pitch, .5, 'sine', .035); this.tone(5274 * pitch * 1.004, .25, 'sine', .012); this.noise(.03, .02, { from: 6000, q: 3 }) }
+  /** ice forming and cracking: a dry crackle */
+  frost() { for (let i = 0; i < 7; i++) this.noise(.02, .02 + Math.random() * .03, { from: 2500 + Math.random() * 3000, to: 1500, q: 5, delay: i * .045 + Math.random() * .03 }) }
+  /** a low, slow swell (a gravitational wave passing) */
+  swell() { this.tone(48, 1.4, 'sine', .14, { glide: 30, attack: .25 }); this.tone(96, 1.1, 'sine', .04, { glide: 60, attack: .2 }) }
+  /** the mint: a struck coin of real metal, its ring decaying, then a short shimmer (a reward lands) */
+  mint(n = 1) {
+    const base = 2093 + Math.random() * 40
+    this.noise(.012, .06, { from: 7000, q: 2, attack: .001 })
+    ;[1, 2.76, 5.4, 8.93].forEach((r, i) => this.tone(base * r / 2, .9 - i * .18, 'sine', [.05, .03, .016, .008][i], { attack: .002 }))
+    for (let i = 1; i < Math.min(5, n); i++) this.tone(base * (1 + i * .06), .3, 'sine', .015, { delay: .07 * i })
+  }
   /** A wooden piece hitting the table or the brass: louder with speed, deeper with mass. */
   private lastThud = 0;
   thud(mass: number, speed: number) {

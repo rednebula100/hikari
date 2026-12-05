@@ -27,10 +27,8 @@ export const INK = {
  * Shapes:
  *   selected piece          full ring, r .44, ivory
  *   quiet square            filled dot; for a sliding piece its size is the speed it would arrive with
- *   collision target        a gauge (r .47, outside the piece's base): a faint full track and a bright arc from 12 o'clock
- *                           (as the player sees it), clockwise; the arc's length is the blow's momentum
- *   pieces that fall        spikes out of the gauge: at 12 o'clock one per opponent piece (coral), at 6 o'clock one per own (blue)
- *   cushion target          the same gauge with a short tick on the rim side (a bend, not a colour)
+ *   collision target        a whole ring (r .47, outside the piece's base) in the hue of what happens to it (v1.8)
+ *   cushion target          the same ring with a chevron on the rim, on the side the shot comes in from
  *   knight's landing        ring and a cross
  *   hover                   a thin outer ring, drawn at once
  *   sketch (after a click)  run-up on the line itself; every other moving body in its own lane beside it; falls end in

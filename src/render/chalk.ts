@@ -158,6 +158,14 @@ export class Chalk {
     const a = Math.atan2(toward[1] - c[1], toward[0] - c[0]);
     this.path([[c[0] + Math.cos(a) * (r + .03), c[1] + Math.sin(a) * (r + .03)], [c[0] + Math.cos(a) * (r + .17), c[1] + Math.sin(a) * (r + .17)]], { width: .05, ...o, dash: undefined });
   }
+  /** A cushion's bend in miniature (v1.8): a chevron whose two arms run along the real incoming and outgoing directions
+   *  of the rebound, so its point faces the rim the piece bounces off. Centred on c; s is the arm length. */
+  chevron(c: P, s: number, inDir: P, outDir: P, o: Look = {}) {
+    const n = (v: P): P => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l] }, a = n(inDir), b = n(outDir)
+    // the apex where the two directions meet; the shape is shifted so its centroid sits on c
+    const p0: P = [-a[0] * s, -a[1] * s], p2: P = [b[0] * s, b[1] * s], cx = (p0[0] + p2[0]) / 3, cy = (p0[1] + p2[1]) / 3
+    this.path([[c[0] + p0[0] - cx, c[1] + p0[1] - cy], [c[0] - cx, c[1] - cy], [c[0] + p2[0] - cx, c[1] + p2[1] - cy]], { width: .055, ...o, dash: undefined })
+  }
   cross(c: P, s: number, o: Look = {}) {
     this.path([[c[0] - s, c[1] - s], [c[0] + s, c[1] + s]], o);
     this.path([[c[0] + s, c[1] - s], [c[0] - s, c[1] + s]], { ...o, delay: (o.delay ?? 0) + 90 });

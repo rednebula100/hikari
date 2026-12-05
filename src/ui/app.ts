@@ -26,8 +26,9 @@ import { INK } from '../render/ink';
 import { roll, WINDOW_ROLL, ENDING_ROLL, studioCards, type Roll } from './credits';
 import { feats, FEATS, type FeatId } from './feats';
 import { wallet, PAY } from './wallet';
-import { Purse } from './coins';
-import { CATALOG, type Item } from '../content/catalog';
+import { Purse, COIN_SVG } from './coins';
+import { GRADE_NAME, type Grade, type Judged } from '../engine/grade';
+import { CATALOG, BUNDLES, SLOT_NAME, bundlePrice, itemById, itemFor, migrateOwned, migrateLook, type Item, type Bundle } from '../content/catalog';
 import { Workshop } from './workshop';
 import { markHtml } from './workshop';
 import { worksApi } from '../online/works';
@@ -100,6 +101,58 @@ function think(p: Pos, m: Mode, lvl: Level, hist: string[]): Promise<Move | null
     try { worker!.postMessage({ id, pos: p, mode: m, level: lvl, seed, history: hist }); } catch { done(undefined); }
   });
 }
+
+// ── 수 평가 (engine/grade.ts): the marks of the player's moves, judged in a worker of their own ──
+// Where they show (the mode policy): against the machine a mark appears over the moved piece a moment after the move
+// (practice, and the machine's move is not delayed); in ranked play nothing during the game (no help, no spoilers),
+// all marks in the record afterwards; in problems, lessons, 光 (hidden information) and 彈 never (a problem is judged
+// by its goal, and a mark would give the answer away).
+let gradeWorker: Worker | null = null, gradeId = 0;
+const gradeJobs = new Map<number, (j: Judged) => void>();
+try {
+  gradeWorker = new Worker(new URL('../engine/grade.worker.ts', import.meta.url), { type: 'module' });
+  gradeWorker.onmessage = (e: MessageEvent<Judged & { id: number }>) => { gradeJobs.get(e.data.id)?.(e.data); gradeJobs.delete(e.data.id); };
+  gradeWorker.onerror = () => { gradeWorker = null; for (const [, j] of gradeJobs) j({ grade: '', loss: 0, best: 0, played: 0 }); gradeJobs.clear(); };
+} catch { gradeWorker = null; }
+function judge(p: Pos, m: Move, md: Mode, depth = 3): Promise<Judged> {
+  if (!gradeWorker) return Promise.resolve({ grade: '', loss: 0, best: 0, played: 0 });
+  return new Promise(res => { const id = ++gradeId; gradeJobs.set(id, res); gradeWorker!.postMessage({ id, pos: p, move: m, mode: md, depth }); });
+}
+const MARK_CLS: Record<Exclude<Grade, ''>, string> = { '!!!': 'm-bb', '!!': 'm-b', '!': 'm-g', '!?': 'm-i', '?!': 'm-n', '?': 'm-m', '??': 'm-x' };
+const MARK_ORDER: Exclude<Grade, ''>[] = ['!!!', '!!', '!', '!?', '?!', '?', '??'];
+/** every move of the game on screen (for the review after a ranked game), and the marks found so far */
+let gameLog: { before: Pos; m: Move }[] = [], marks: Grade[] = [], marksEpoch = 0;
+function resetMarks() { gameLog = []; marks = []; marksEpoch++; }
+/** A mark over the piece that moved, rising and fading (its own channel: not chalk, not the formulas in the air). */
+function showMark(g: Exclude<Grade, ''>, id: string | undefined, fallback: number) {
+  const sq = id ? pos.board.findIndex(x => x?.id === id) : -1, at = stage.project(sq >= 0 ? sq : fallback);
+  const el = document.createElement('div'); el.className = 'mvmark ' + MARK_CLS[g]; el.textContent = g; el.dataset.tip = GRADE_NAME[g];
+  el.style.left = at.x + 'px'; el.style.top = at.y + 'px';
+  document.body.appendChild(el); window.setTimeout(() => el.remove(), 2900);
+  if (g === '!!!' || g === '!!') sound.chime(1.5, .05); else if (g === '!') sound.chime(1.2, .03);
+}
+function liveMark(before: Pos, m: Move) {
+  const ep = marksEpoch, id = before.board[m.from]?.id;
+  void judge(before, m, mode).then(j => {
+    if (ep !== marksEpoch || !j.grade) return;
+    marks.push(j.grade); renderMarks();
+    if (screen === 'play') showMark(j.grade, id, m.to);
+  });
+}
+/** After a ranked game: the player's moves are judged one after another and the record fills in. */
+async function reviewMarks(mine: Side) {
+  const ep = marksEpoch;
+  for (const x of gameLog.filter(x => x.before.turn === mine)) {
+    const j = await judge(x.before, x.m, 'clash', 2);
+    if (ep !== marksEpoch) return;
+    if (j.grade) { marks.push(j.grade); renderMarks(); }
+  }
+}
+function marksLine() {
+  const n = (g: Grade) => marks.filter(x => x === g).length;
+  return '<p class="marks" id="marks">' + MARK_ORDER.filter(g => n(g)).map(g => '<span class="' + MARK_CLS[g] + '" data-tip="' + GRADE_NAME[g] + '"><b>' + g + '</b>' + n(g) + '</span>').join('') + '</p>';
+}
+function renderMarks() { const el = document.getElementById('marks'); if (el) el.outerHTML = marksLine(); }
 
 // ── state ────────────────────────────────────────────────────────────────
 const settings = loadSettings();
@@ -356,14 +409,14 @@ function showTitleMenu(instant: boolean) {
     + row('t-book', '02', '당구 문제', solvedCount() + ' / ' + PUZZLES.length + ' 풀이')
     + row('t-codex', '03', '현상 도감', found + ' / ' + ENTRIES.length + ' 발견')
     + row('t-tut', '04', '실험 노트', tutorialDone() ? '다시 보기' : '처음이라면')
-    + row('t-look', '05', '꾸미기', NAMES.pieces[look.pieces])
+    + row('t-look', '05', '꾸미기', itemFor('pieces', look.pieces)?.name ?? '')
     + row('t-shelf', '06', '청음실', heard.size + ' / ' + OST.length + ' 음반')
     + row('t-online', '07', '온라인', netConfigured() ? '랭킹전 / 순위표' : '서버 미설정')
     + row('t-set', '08', '설정', '')
-    + row('t-shop', '09', '상점', wallet.balance.toLocaleString() + ' p')
+    + row('t-shop', '09', '상점', '')
     + row('t-games', '10', '다른 게임', '강화대전')
     + '</div></div>'
-    + '<div class="foot l"><span class="lbl">Red Nebula / v1.7</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
+    + '<div class="foot l"><span class="lbl">Red Nebula / v1.8</span></div><div class="foot r"><button id="t-sound" class="ico" aria-label="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '" data-tip="' + (sound.muted ? '소리 켜기' : '소리 끄기') + '">' + speakerIcon(sound.muted) + '</button><button id="t-credits">크레딧</button></div>';
   $('t-start').onclick = () => { sound.unlock(); if (tutorialDone()) matchSetup(); else { toast('처음이시군요. 실험 노트부터 시작합니다'); controls(); } };
   $('t-book').onclick = () => { sound.unlock(); openBook(); };
   $('t-codex').onclick = () => { sound.unlock(); openCodex(); };
@@ -488,7 +541,7 @@ $('logo').onclick = () => spin($('logo-spin'), $('logo'));
 function resetBoard(fen: string) {
   titleToken++; stage.flickMode = false; stage.camLocked = false;
   pos = fromFen(fen); truth = pos; hist = [pos]; outs = []; tally = newTally(); me = 'w'; stage.homeYaw = 0; resultTrack = 0; crisis = false;
-  stage.showStale(new Map()); history = []; moveNo = 0; selected = -1; busy = false;
+  stage.showStale(new Map()); history = []; moveNo = 0; selected = -1; busy = false; resetMarks();
   stage.chalk.clearNow(); stage.clearStrobe(); stage.sync(pos);
   $('case-me').innerHTML = ''; $('case-them').innerHTML = '';
   board = []; stage.writeBlackboard(board);
@@ -609,15 +662,16 @@ function drawSelection() {
   // how much the marks may reveal: puzzle seals that blind the sketch also blind the outcome colours
   const seals = screen === 'puzzle' && puz ? puz.seals : [];
   const reveal = !seals.some(x => x === '盲' || x === '半' || x === '宣'), newton = seals.includes('速');
-  const pMax = momentum(MASS.q, runSpeed(7));
+  // a cushion's chevron: the arms run along the real directions into and out of the rim
+  const bend = (m: Move): [[number, number], [number, number]] => [[X(m.via!) - X(m.from), Z(m.via!) - Z(m.from)], [X(m.to) - X(m.via!), Z(m.to) - Z(m.via!)]];
   for (const m of targetsOf(selected)) {
     if (m.promo && m.promo !== 'q') continue;
     const at: [number, number] = [X(m.to), Z(m.to)], run = m.via !== undefined ? cheb(m.from, m.via) + cheb(m.via, m.to) : cheb(m.from, m.to);
     if (m.flag !== 'c' && m.flag !== 'e') {
       // quiet square: a dot that grows with the run-up speed you would arrive with
       const slider = m.kind === 'b' || m.kind === 'r' || m.kind === 'q';
-      c.dot(at, slider && physical ? .07 + .07 * runSpeed(run) / C : .09, { alpha: .75 });
-      if (m.via !== undefined) c.tick(at, .11, [X(m.via), Z(m.via)], { dur: 0, alpha: .75 });
+      if (m.via !== undefined) { const [i, o] = bend(m); c.chevron(at, .13, i, o, { dur: 0, alpha: .8 }); }
+      else c.dot(at, slider && physical ? .07 + .07 * runSpeed(run) / C : .09, { alpha: .75 });
       continue;
     }
     if (!physical) { c.circle(at, .47, { dur: 90, alpha: .8, color: INK.gain }); rings.set(m.to, { color: INK.gain }); continue; }
@@ -629,17 +683,19 @@ function drawSelection() {
       c.circle(at, .47, { dur: 90, alpha: .9, color }); c.cross(at, .13, { dur: 70, alpha: .85, color });
       rings.set(m.to, { color }); continue;
     }
-    const cl = r?.out.clash, p = cl ? momentum(MASS[m.kind], cl.speed) : 0;
-    // the gauge: a faint full track, and from 12 o'clock (as you sit) clockwise an arc as long as the blow is heavy
-    const radius = .47, sweep = Math.max(.06, Math.min(1, p / pMax)); // outside the piece's base (about .4), or the base hides it
-    c.circle(at, radius, { dur: 0, alpha: .22, color, width: .03, sweep: 1, start: c.up });
-    c.circle(at, radius, { dur: 160, alpha: .95, color, sweep, start: c.up });
-    if (reveal && foes) c.spikes(at, radius, foes, .15, { dur: 60, delay: 120, color: INK.gain, alpha: .95 });
-    if (reveal && mine) c.spikes(at, radius, mine, .15, { dur: 60, delay: 120, color: INK.loss, alpha: .95, at: c.up + Math.PI });
-    if (m.via !== undefined) c.tick(at, radius, [X(m.via), Z(m.via)], { dur: 60, delay: 100, alpha: .95, color });
+    // v1.8: a whole ring in the hue of what happens. The v1.7 gauge drew an arc as long as the attacker's momentum over
+    // a queen's seven-square run: short runs looked unfinished, anything above the queen looked the same, and it measured
+    // the blow rather than its result. Who falls is the hue; how far everything goes is the preview (one click), the
+    // numbers are in the air. The fall-count spikes said the same as the hue and the preview, so they are gone too.
+    const radius = .47; // outside the piece's base (about .4), or the base hides it
+    c.circle(at, radius, { dur: 160, alpha: .95, color, start: c.up });
+    if (m.via !== undefined) { // the chevron sits on the ring's rim, on the side the shot comes in from
+      const [i, o] = bend(m), l = Math.hypot(o[0], o[1]) || 1;
+      c.chevron([at[0] - o[0] / l * radius, at[1] - o[1] / l * radius], .1, i, o, { dur: 60, delay: 100, alpha: .95, color });
+    }
     rings.set(m.to, { color });
   }
-  if (!store.get('v1:legend') && screen !== 'title') { store.set('v1:legend', '1'); toast('점은 그냥 갈 수 있는 칸(클수록 빨리 도착), 고리는 충돌입니다. 고리가 그려진 길이가 충격량이고, 산호색은 상대가, 청색은 내 기물이 떨어진다는 뜻입니다', 6400); }
+  if (!store.get('v1:legend') && screen !== 'title') { store.set('v1:legend', '1'); toast('점은 그냥 갈 수 있는 칸(클수록 빨리 도착), 꺾쇠는 쿠션으로 가는 칸, 고리는 충돌입니다. 산호색은 상대가, 청색은 내 기물이 떨어진다는 뜻이고, 한 번 누르면 결과가 판서됩니다', 6400); }
 }
 /** what each collision ring means, for the hover note */
 const rings = new Map<number, { color: string }>();
@@ -771,7 +827,9 @@ async function commit(m: Move) {
   stage.chalk.remove('hover'); stage.chalk.remove('target'); sound.chalk(180); // the preview stays until contact
   if (match && screen === 'play') return onlineCommit(m);
   if (variant === 'light' && screen === 'play') return lightTurn(m);
+  const before = pos;
   await play(m);
+  if (screen === 'play' && (variant === 'clash' || variant === 'classic')) liveMark(before, m);
   if (await finished()) return;
   await aiTurn();
 }
@@ -779,7 +837,7 @@ async function play(m: Move) {
   const before = pos;
   if (before.turn === 'w') moveNo++;
   const r = make(before, m, mode);
-  history.push(toFen(before, false));
+  history.push(toFen(before, false)); gameLog.push({ before, m });
   await stage.play(before, r.out, r.pos);
   pos = r.pos;
   record(before, r.out); lastOut = r.out;
@@ -840,7 +898,7 @@ function resultPanel(win: boolean, draw: boolean, sub: string) {
   win ? sound.win() : draw ? sound.tick() : sound.lose();
   $('screen').className = 'dim';
   $('screen').innerHTML = '<div class="panel dlg result"><div class="ph"><span class="lbl">경기 기록</span><span class="lbl">' + moveNo + '수</span></div><div class="pb">'
-    + '<div class="big ' + (win ? 'win' : draw ? '' : 'lose') + '">' + (win ? '승리' : draw ? '무승부' : '패배') + '</div><p class="sub">' + sub + '</p>'
+    + '<div class="big ' + (win ? 'win' : draw ? '' : 'lose') + '">' + (win ? '승리' : draw ? '무승부' : '패배') + '</div><p class="sub">' + sub + '</p>' + marksLine() + '<p class="rw" data-reward></p>'
     + '<div class="idx">' + row('r-again', '01', '다시', '', 'main') + row('r-home', '02', '처음으로', '') + '</div></div></div>';
   openPanel($('screen').firstElementChild!); wireRows($('screen')); reveal($('screen'));
   $('r-again').onclick = newGame; $('r-home').onclick = () => title(true);
@@ -1150,15 +1208,15 @@ function legendIcon(k: string) {
   switch (k) {
     case 'sel': return svg('<circle r="9" fill="none" stroke="' + INK.plain + '" stroke-width="2"/>');
     case 'dot': return svg('<circle r="2" fill="' + INK.plain + '" cx="-5"/><circle r="4" fill="' + INK.plain + '" cx="5"/>');
-    case 'gauge': return svg(ring(INK.push, .62));
-    case 'gain': return svg(ring(INK.gain, .8) + '<path d="M0 -10 V-12.5" stroke="' + INK.gain + '" stroke-width="2.2" stroke-linecap="round"/>');
-    case 'loss': return svg(ring(INK.loss, .45) + '<path d="M0 10 V12.5" stroke="' + INK.loss + '" stroke-width="2.2" stroke-linecap="round"/>');
+    case 'gauge': return svg('<circle r="9" fill="none" stroke="' + INK.push + '" stroke-width="2"/>');
+    case 'gain': return svg('<circle r="9" fill="none" stroke="' + INK.gain + '" stroke-width="2"/>');
+    case 'loss': return svg('<circle r="9" fill="none" stroke="' + INK.loss + '" stroke-width="2"/>');
     case 'stomp': return svg('<circle r="9" fill="none" stroke="' + INK.gain + '" stroke-width="2"/><path d="M-4 -4 L4 4 M4 -4 L-4 4" stroke="' + INK.gain + '" stroke-width="2" stroke-linecap="round"/>');
-    case 'cushion': return svg('<path d="M-10 8 L-2 -6 L8 6" fill="none" stroke="' + INK.gain + '" stroke-width="2"/><path d="M-2 -6 L-2 -10" stroke="' + INK.gain + '" stroke-width="1.6" stroke-linecap="round"/>');
+    case 'cushion': return svg('<path d="M-6 -7 L3 0 L-6 7" fill="none" stroke="' + INK.plain + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>');
     case 'arrow': return svg('<path d="M-10 0 H4" stroke="' + INK.push + '" stroke-width="2" stroke-linecap="round"/><path d="M10 0 L3 -4 L4.6 0 L3 4 Z" fill="' + INK.push + '"/>');
     case 'fall': return svg('<path d="M-11 0 H3" stroke="' + INK.gain + '" stroke-width="2" stroke-linecap="round"/><path d="M5 -4 L11 4 M11 -4 L5 4" stroke="' + INK.gain + '" stroke-width="2" stroke-linecap="round"/>');
     case 'lane': return svg('<path d="M-11 -3 H6" stroke="' + INK.plain + '" stroke-width="2" stroke-linecap="round"/><path d="M11 -3 L5 -6.5 L5 .5 Z" fill="' + INK.plain + '"/><path d="M8 3.5 H-6" stroke="' + INK.push + '" stroke-width="2" stroke-linecap="round"/><path d="M-11 3.5 L-5 0 L-5 7 Z" fill="' + INK.push + '"/>');
-    case 'hover': return svg('<circle r="10.5" fill="none" stroke="' + INK.push + '" stroke-width="1.1"/>' + ring(INK.push, .62, 1.6));
+    case 'hover': return svg('<circle r="10.5" fill="none" stroke="' + INK.push + '" stroke-width="1.1"/><circle r="7.5" fill="none" stroke="' + INK.push + '" stroke-width="1.6"/>');
     case 'target': return svg('<circle r="8" fill="none" stroke="#ff5b46" stroke-width="2" stroke-dasharray="10.5 2"/><path d="M0 -11 V-5 M0 11 V5 M-11 0 H-5 M11 0 H5" stroke="#ff5b46" stroke-width="1.6"/><circle r="1.4" fill="#ff5b46"/>');
     case 'wall': return svg('<text x="-7" y="5" font-size="13" font-weight="700" fill="#e0bd78" font-family="serif">2</text><text x="3" y="5" font-size="13" font-weight="700" fill="#d2483a" font-family="serif">0</text>');
     case 'plan': return svg('<path d="M-9 6 L8 -6" stroke="' + INK.plan + '" stroke-width="2" stroke-linecap="round"/><path d="M3 -7 L8 -6 L6 -1" fill="none" stroke="' + INK.plan + '" stroke-width="2" stroke-linecap="round"/>');
@@ -1168,11 +1226,11 @@ function legendIcon(k: string) {
 const LEGEND: [string, string, string][] = [
   ['sel', '고른 기물', '내가 고른 기물'],
   ['dot', '점', '그냥 갈 수 있는 칸. 미끄러지는 기물은 점이 클수록 빨리 도착합니다'],
-  ['gauge', '고리', '부딪치는 칸. 12시에서 시계 방향으로 그려진 길이가 충격량(한 바퀴 = 퀸의 일곱 칸 돌진)'],
-  ['gain', '산호색 고리', '상대 기물이 떨어집니다. 위쪽 가시 하나가 한 개'],
-  ['loss', '청색 고리', '내 기물도 떨어집니다. 아래쪽 가시 하나가 한 개'],
+  ['gauge', '고리', '부딪치는 칸. 호박색은 모두 판에 남는다는 뜻입니다. 얼마나 멀리 밀리는지는 한 번 눌러 판서로 봅니다'],
+  ['gain', '산호색 고리', '상대 기물이 떨어집니다'],
+  ['loss', '청색 고리', '내 기물도 떨어집니다'],
   ['stomp', '고리와 ×', '나이트가 내려앉아 짓밟는 칸'],
-  ['cushion', '꺾인 선과 눈금', '가장자리에 한 번 튕기는 쿠션 길. 색은 다른 선처럼 결과를 뜻합니다'],
+  ['cushion', '꺾쇠', '가장자리에 한 번 튕겨 가는 칸. 꺾쇠의 두 팔은 들어가는 방향과 튕겨 나오는 방향이고, 꼭짓점이 튕기는 가장자리 쪽을 향합니다. 부딪치는 칸이면 고리 위에 작게 붙습니다'],
   ['arrow', '화살표', '부딪친 뒤 그 기물이 멈추는 곳. 호박색은 밀려나도 판에 남는다는 뜻입니다'],
   ['fall', '끝의 ×', '그 기물이 판 밖으로 떨어집니다'],
   ['lane', '나란한 화살표', '한 줄에서 여러 기물이 움직이면 겹치지 않게 나란히 그립니다. 가운데가 돌진입니다'],
@@ -1322,6 +1380,7 @@ function renderCard() {
     + (p.name ? '<div class="pname">' + p.name + '</div>' : '') + '<div class="goal">' + goalText(p) + '</div>'
     + '<div class="seals">' + (p.seals.length ? p.seals.map(s => sealChip(s)).join('') : '<span class="lbl">제약 없음</span>') + '</div>'
     + (r?.solved && p.key ? '<div class="key"><span class="lbl">핵심</span>' + esc(p.key) + '</div>' : '') // the idea, in words, only after it is found
+    + (r?.solved ? '<div class="rw" data-reward></div>' : '')
     + '<div class="meta"><span class="lbl">' + TIERS[p.tier - 1].star + ' / ' + TIERS[p.tier - 1].cls + '</span><span class="lbl">시도 ' + (r?.tries ?? 0) + (r?.solved ? ' / 解' : '') + '</span></div></div>';
 }
 function renderTape() {
@@ -1554,7 +1613,7 @@ function codexGroups() {
 function renderFeats(anim: boolean) {
   const got = new Set(feats.list().map(f => f.id)), groups = [...new Set(FEATS.map(f => f.group))];
   $('screen').className = 'dim left';
-  $('screen').innerHTML = '<div class="panel shell codex"><div class="ph"><span class="lbl">현상 도감 / 업적</span><span class="lbl wallet">' + wallet.balance.toLocaleString() + ' p</span></div>' + codexGroups()
+  $('screen').innerHTML = '<div class="panel shell codex"><div class="ph"><span class="lbl">현상 도감 / 업적</span></div>' + codexGroups()
     + '<div class="pb feats-pb"><div class="feats">' + groups.map(g => '<section><h4>' + g + '</h4>' + FEATS.filter(f => f.group === g).map(f => {
       const has = got.has(f.id), hide = f.secret && !has, when = has ? new Date(feats.when(f.id)).toLocaleDateString('ko-KR') : ''
       return '<div class="feat' + (has ? ' got' : '') + '"><b>' + (hide ? '???' : f.name) + '</b><small>' + (hide ? '아직 아무도 모르는 일' : f.desc) + '</small><span class="rw">' + (f.reward ? '+' + f.reward + ' p' : '') + (when ? '<em>' + when + '</em>' : '') + '</span></div>'
@@ -1594,8 +1653,12 @@ function renderCodex(anim = false) {
   $('cx-back').onclick = () => title(true);
 }
 
-// ── 꾸미기 ───────────────────────────────────────────────────────────────
-const look: Look = (() => { try { return { ...DEFAULT_LOOK, ...JSON.parse(store.get('v1:look') || '{}') }; } catch { return { ...DEFAULT_LOOK }; } })();
+// ── 진열실: the shop and 꾸미기 are one room with two doors ─────────────────────
+// The live board is the display stage: whatever is picked is tried on there at once (a set arrives with the trial
+// look's entrance, tiles and frames play their own arrival, an effect is played on the spot). The panel is a drawer of
+// specimens: a thumbnail well per product, framed by its tier, and one brass plate for the picked thing. The only
+// money on screen is the purse (coins.ts), shown here and when a reward flies in.
+const look: Look = (() => { try { return migrateLook({ ...DEFAULT_LOOK, ...JSON.parse(store.get('v1:look') || '{}') }) as Look; } catch { return { ...DEFAULT_LOOK }; } })();
 let lookPart: Part = 'wp';
 type Preset = { name: string; look: Look };
 const presets = (): Preset[] => { try { return JSON.parse(store.get('v1:presets') || '[]'); } catch { return []; } };
@@ -1603,90 +1666,179 @@ const savePresets = (list: Preset[]) => store.set('v1:presets', JSON.stringify(l
 const esc = (t: string) => t.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 /** the white pieces' colour (the record player's case shares it): the custom one, else the set's ivory white */
 const lookWhite = () => look.custom?.wp?.color ?? '#efe9dc';
+/** the position on the board while the room is open (the full set), else the title's or the game's */
+let galPos: Pos | null = null;
+const shown = () => galPos ?? (screen === 'title' ? fromFen(DEMO) : pos);
+stage.onRebuilt = () => { stage.sync(shown(), false); void stage.dropIn(60); };
 function applyLook(next: Look) {
-  look.pieces = next.pieces; look.board = next.board; look.table = next.table;
-  look.custom = next.custom ? JSON.parse(JSON.stringify(next.custom)) : undefined;
+  const slots = { frame: look.frame, enter: look.enter, hit: look.hit, fall: look.fall };
+  const copy = JSON.parse(JSON.stringify(next)) as Look;
+  Object.assign(look, slots, copy); if (!copy.custom) look.custom = undefined;
   store.set('v1:look', JSON.stringify(look));
-  stage.setLook(look); stage.sync(screen === 'title' ? fromFen(DEMO) : pos); stage.flickMode = false;
+  stage.sync(shown()); stage.setLook(look, !!galPos); stage.flickMode = false;
   deck?.tint(lookWhite());
 }
-// ── the display case, the shop and what you own ──
-const owned = (): Set<string> => { try { return new Set([...CATALOG.filter(i => !i.price).map(i => i.id), ...JSON.parse(store.get('v1:owned') || '[]')]); } catch { return new Set(CATALOG.filter(i => !i.price).map(i => i.id)); } };
+// what you own: the free things, and what was bought (v1.7 purchases read as the v1.8 products they became; the
+// list as it was is kept once under v1:owned17)
+const FREE = CATALOG.filter(i => !i.price).map(i => i.id);
+const owned = (): Set<string> => { let ids: string[] = []; try { ids = JSON.parse(store.get('v1:owned') || '[]'); } catch { /* none */ } return new Set([...FREE, ...migrateOwned(ids)]); };
+if (store.get('v1:owned') && !store.get('v1:owned17')) store.set('v1:owned17', store.get('v1:owned')!);
+const saveOwned = (s: Set<string>) => store.set('v1:owned', JSON.stringify([...s].filter(id => itemById(id)?.price)));
 const TIER_CLS: Record<Item['tier'], string> = { 일반: 'c', 희귀: 'a', 전설: 's' };
-/** A grid of 3D cells: in 꾸미기 every item (what you own is chosen with a click, the rest point to the shop); in the
- *  shop only what is for sale. The 3D drawing is the stage's showcase (render/showcase.ts). */
-function caseGrid(kind: 'pieces' | 'board', mode: 'look' | 'shop') {
-  const mine = owned(), items = CATALOG.filter(i => i.kind === kind && (mode === 'look' || i.price > 0))
-  return '<div class="case-grid" data-kind="' + kind + '">' + items.map(i => {
-    const on = mode === 'look' && look[kind] === i.style, have = mine.has(i.id)
-    return '<button class="sc-cell t-' + TIER_CLS[i.tier] + (on ? ' on' : '') + (have ? '' : ' locked') + (mode === 'shop' && shopPick === i.id ? ' pick' : '') + '" data-item="' + i.id + '"><span class="sc-view"></span><b>' + i.name + '</b><small>'
-      + (mode === 'shop' ? (have ? '보유' : i.price.toLocaleString() + ' p') : have ? (i.tier === '일반' ? '' : i.tier) : '상점 ' + i.price.toLocaleString() + ' p') + '</small></button>'
-  }).join('') + '</div>'
+const THUMB = import.meta.env.BASE_URL + 'shop/';
+const thumb = (id: string) => '<img src="' + THUMB + id + '.webp" alt="" loading="lazy" draggable="false" onerror="this.remove()">';
+const coin = (n: number) => '<span class="gp">' + COIN_SVG(13) + n.toLocaleString() + '</span>';
+
+type GalTab = 'bundle' | 'pieces' | 'board' | 'frame' | 'fx';
+const TABS: [GalTab, string][] = [['pieces', '기물'], ['board', '타일'], ['frame', '프레임'], ['fx', '이펙트'], ['bundle', '컬렉션']];
+let galTab: GalTab = 'pieces', fxSlot: 'enter' | 'hit' | 'fall' = 'enter', galPick = '', galMode: 'shop' | 'look' = 'shop';
+/** the look on the board while browsing (what you wear is `look`; leaving puts it back) */
+let trial: Look | null = null;
+let demoT = 0;
+const wearing = (i: Item) => (look as unknown as Record<string, string | undefined>)[i.slot] === i.style || (look[i.slot as keyof Look] === undefined && !i.price && i.tier === '일반');
+const bundleOwned = (b: Bundle, mine: Set<string>) => b.items.every(id => mine.has(id));
+
+function openShop() { openGallery('shop'); }
+function openLook() { openGallery('look'); }
+function openGallery(mode: 'shop' | 'look') {
+  const first = !galPos;
+  galMode = mode; galPick = '';
+  if (first) {
+    trial = JSON.parse(JSON.stringify(look)) as Look;
+    galPos = fromFen(START);
+    stage.flickMode = false; stage.aimX = innerWidth > innerHeight * 1.1 ? -2.6 : 0;
+    stage.sync(galPos); stage.shopWalls(true); void stage.dropIn(60);
+    document.body.classList.add('gallery');
+  }
+  renderGallery(first);
 }
-/** Put the cells' 3D items on show and wire their clicks. */
-function wireCase(mode: 'look' | 'shop', rerender: () => void) {
-  const cells = [...document.querySelectorAll<HTMLElement>('.sc-cell')]
-  stage.openShowcase()?.show(cells.map(el => { const i = CATALOG.find(x => x.id === el.dataset.item)!; return { id: i.id, kind: i.kind, style: i.style, el }; }))
-  cells.forEach(el => el.onclick = () => {
-    const i = CATALOG.find(x => x.id === el.dataset.item)!
-    if (mode === 'look') {
-      if (!owned().has(i.id)) { sound.tick(); toast(i.name + '은(는) 상점에서 ' + i.price.toLocaleString() + ' p에 살 수 있습니다', 3000); return; }
-      (look as unknown as Record<string, string>)[i.kind] = i.style; sound.tick(); applyLook(look); stage.sync(pos); void stage.dropIn(80); if (i.kind === 'board' && i.tier !== '일반') stage.demoWall(); rerender()
-    } else { shopPick = i.id; sound.tick(); previewItem(i); rerender() }
-  })
+function closeGallery() {
+  clearTimeout(demoT);
+  if (stage.wallsUp) void stage.toggleWalls(false);
+  stage.shopWalls(false);
+  galPos = null; galPick = ''; trial = null;
+  document.body.classList.remove('gallery');
+  if (JSON.stringify(stage.lookNow) !== JSON.stringify(look)) stage.setLook(look, false);
+  stage.aimX = innerWidth > innerHeight * 1.1 ? 2.4 : 0; showTitleMenu(true); stage.flickMode = true;
+  stage.sync(fromFen(DEMO)); void stage.dropIn(120);
 }
-let shopPick = '', shopLook: Look | null = null
-/** The shop tries an item on the board: the pieces arrive with its entrance, a board winds up one of its walls. */
-function previewItem(i: Item) {
-  const trial = { ...look, [i.kind]: i.style } as Look
-  stage.setLook(trial); stage.sync(pos); void stage.dropIn(80)
-  if (i.kind === 'board') stage.demoWall(3)
+/** Try a product (or a whole collection) on the board and play what it does. */
+function tryOn(ids: string[], replay = false) {
+  if (!trial) return;
+  const next = JSON.parse(JSON.stringify(trial)) as Look;
+  for (const id of ids) { const i = itemById(id); if (i) (next as unknown as Record<string, string>)[i.slot] = i.style; }
+  const changed = JSON.stringify(next) !== JSON.stringify(trial);
+  trial = next;
+  if (changed) stage.setLook(trial, true);
+  const solo = ids.length === 1 ? itemById(ids[0]) : undefined;
+  clearTimeout(demoT);
+  // what the product does, shown where it happens
+  const play = () => {
+    const slot = solo?.slot;
+    if (slot === 'hit') stage.demoHit(27 + (Math.random() < .5 ? 1 : 8));
+    else if (slot === 'fall') { if (stage.demoFall()) demoT = window.setTimeout(() => { if (galPos) { stage.sync(galPos, false); void stage.dropIn(0); } }, 2600); }
+    else if (slot === 'enter' || (!changed && slot === 'pieces') || (!solo && !changed)) stage.demoEnter();
+    else if (!solo) demoT = window.setTimeout(() => stage.demoHit(28), 1400);
+    else if (replay && (slot === 'board' || slot === 'frame')) { stage.setLook({ ...trial!, [slot]: slot === 'board' ? 'marble' : 'abg' } as Look, false); stage.setLook(trial!, true); }
+  };
+  if (replay || !changed || !solo || solo.slot === 'enter' || solo.slot === 'hit' || solo.slot === 'fall') play();
 }
-function openShop() {
-  stage.flickMode = false; stage.aimX = innerWidth > innerHeight * 1.1 ? -2.6 : 0
-  shopLook ??= { ...look }
-  const first = !$('screen').classList.contains('side')
-  const pick = CATALOG.find(i => i.id === shopPick), have = pick && owned().has(pick.id)
-  $('screen').className = 'side'
-  $('screen').innerHTML = '<div class="lookwrap"><div class="panel set lookp shop"><div class="ph"><span class="lbl">상점</span><span class="lbl wallet">' + wallet.balance.toLocaleString() + ' p</span></div><div class="pb">'
-    + '<p class="shop-lede">운동량(p)은 플레이로만 얻습니다. 문제를 처음 풀 때, 대국에서 이길 때, 업적과 발견으로. 고른 물건은 판 위에서 바로 시험해 봅니다.</p>'
-    + '<div class="line col"><span class="lbl">기물</span>' + caseGrid('pieces', 'shop') + '</div>'
-    + '<div class="line col"><span class="lbl">보드</span>' + caseGrid('board', 'shop') + '</div>'
-    + (pick ? '<div class="shop-pick t-' + TIER_CLS[pick.tier] + '"><span class="tier">' + pick.tier + '</span><b>' + pick.name + '</b><p>' + pick.desc + '</p>' + (pick.effect ? '<p class="fx">' + pick.effect + '</p>' : '') + '<div class="acts">'
-      + (have ? '<button class="btn" id="sh-wear">꾸미기에 적용</button>' : '<button class="btn main" id="sh-buy"' + (wallet.balance < pick.price ? ' disabled' : '') + '>' + pick.price.toLocaleString() + ' p에 사기</button>') + '<button class="btn" id="sh-again">다시 보기</button></div></div>' : '<p class="shop-hint">물건을 고르면 판 위에서 등장과 성벽이 재생됩니다.</p>')
-    + '<div class="acts"><button class="btn" id="sh-out">돌아가기 <span class="k">Esc</span></button></div></div></div></div>'
-  if (first) openPanel($('screen').firstElementChild!)
-  wireCase('shop', () => openShop())
-  document.getElementById('sh-again')?.addEventListener('click', () => { if (pick) previewItem(pick); })
-  document.getElementById('sh-buy')?.addEventListener('click', () => {
-    if (!pick || !wallet.spend(pick.price, '상점 ' + pick.name)) { toast('운동량이 모자랍니다'); return; }
-    const mine = owned(); mine.add(pick.id); store.set('v1:owned', JSON.stringify([...mine].filter(id => CATALOG.find(i => i.id === id)?.price)))
-    sound.stamp(); toast(pick.name + '을(를) 샀습니다. 꾸미기에서 고를 수 있습니다', 3200)
-    if ([...mine].filter(id => CATALOG.find(i => i.id === id)?.price).length >= 5) earn('collector')
-    openShop()
-  })
-  document.getElementById('sh-wear')?.addEventListener('click', () => { if (!pick) return; (look as unknown as Record<string, string>)[pick.kind] = pick.style; shopLook = { ...look }; applyLook(look); stage.sync(pos); sound.tick(); toast('적용했습니다'); })
-  $('sh-out').onclick = () => { stage.showcase?.clear(); if (shopLook) { applyLook(shopLook); stage.sync(pos); } shopLook = null; shopPick = ''; stage.aimX = innerWidth > innerHeight * 1.1 ? 2.4 : 0; showTitleMenu(true); stage.flickMode = true; }
+function wear(i: Item) {
+  (look as unknown as Record<string, string>)[i.slot] = i.style;
+  if (trial) (trial as unknown as Record<string, string>)[i.slot] = i.style;
+  store.set('v1:look', JSON.stringify(look)); sound.tick();
 }
-function openLook() {
-  stage.flickMode = false; stage.aimX = innerWidth > innerHeight * 1.1 ? -2.6 : 0;
-  const seg = (key: 'pieces' | 'board' | 'table') => '<div class="seg">' + Object.entries(NAMES[key]).map(([v, t]) => '<button data-look="' + key + '" data-v="' + v + '" class="' + (look[key] === v ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-  const first = !$('screen').classList.contains('side');
+function card(i: Item, mine: Set<string>) {
+  const have = mine.has(i.id), on = wearing(i);
+  return '<button class="gw t-' + TIER_CLS[i.tier] + (have ? '' : ' locked') + (on ? ' on' : '') + (galPick === i.id ? ' pick' : '') + '" data-item="' + i.id + '" aria-label="' + esc(i.name) + '">'
+    + '<span class="well">' + thumb(i.id) + '</span><b>' + esc(i.name) + '</b>'
+    + (have ? '' : '<small>' + coin(i.price) + '</small>') + '</button>';
+}
+function bundleCard(b: Bundle, mine: Set<string>) {
+  const all = bundleOwned(b, mine), price = bundlePrice(b, mine);
+  return '<button class="gb' + (galPick === b.id ? ' pick' : '') + (all ? ' owned' : '') + '" data-bundle="' + b.id + '">'
+    + '<span class="well wide">' + thumb(b.id) + '</span>'
+    + '<span class="gb-t"><b>' + esc(b.name) + '</b><span class="strip">' + b.items.map(id => '<i class="' + (mine.has(id) ? 'have' : '') + '">' + thumb(id) + '</i>').join('') + '</span>'
+    + (all ? '' : '<small>' + coin(price) + '</small>') + '</span></button>';
+}
+function plate(mine: Set<string>) {
+  const b = BUNDLES.find(x => x.id === galPick), i = itemById(galPick);
+  if (b) {
+    const all = bundleOwned(b, mine), price = bundlePrice(b, mine), full = b.items.reduce((a, id) => a + itemById(id)!.price, 0);
+    return '<div class="plate t-s"><div class="pl-h"><b>' + esc(b.name) + '</b><span class="tier">컬렉션</span></div><p>' + esc(b.line) + '</p>'
+      + '<p class="pl-list">' + b.items.map(id => { const x = itemById(id)!; return '<span class="' + (mine.has(id) ? 'have' : '') + '">' + SLOT_NAME[x.slot] + ' ' + esc(x.name) + '</span>'; }).join('') + '</p>'
+      + '<div class="pl-a"><button class="btn sm" id="g-again">다시 보기</button>'
+      + (all ? (galMode === 'shop' ? '<button class="btn sm" disabled>보유</button>' : '<button class="btn sm main" id="g-wear">모두 착용</button>') : '<button class="btn main buy" id="g-buy"' + (wallet.balance < price ? ' disabled' : '') + '>' + (price < full ? '<s>' + full.toLocaleString() + '</s>' : '') + coin(price) + ' 사기</button>') + '</div></div>';
+  }
+  if (!i) return '<div class="plate empty"><p>' + (galMode === 'shop' ? '고른 물건은 판 위에 바로 놓입니다.' : '가진 물건을 누르면 바로 착용합니다.') + '</p></div>';
+  const sell = galMode === 'shop';
+  const have = mine.has(i.id), on = wearing(i);
+  return '<div class="plate t-' + TIER_CLS[i.tier] + '"><div class="pl-h"><b>' + esc(i.name) + '</b><span class="tier">' + i.tier + '</span></div><p>' + esc(i.line) + '</p>'
+    + (i.set ? '<p class="pl-set">' + esc(BUNDLES.find(x => x.id === i.set)!.name) + ' 컬렉션</p>' : '')
+    + '<div class="pl-a"><button class="btn sm" id="g-again">다시 보기</button>'
+    + (have ? (on ? '<button class="btn sm" disabled>착용 중</button>' : sell ? '<button class="btn sm" disabled>보유</button>' : '<button class="btn sm main" id="g-wear">착용</button>')
+      : '<button class="btn main buy" id="g-buy"' + (wallet.balance < i.price ? ' disabled' : '') + '>' + coin(i.price) + ' 사기</button>') + '</div></div>';
+}
+function renderGallery(first = false) {
+  const mine = owned();
+  const shopMode = galMode === 'shop';
+  // the shop sells everything (what you have shows as yours); 꾸미기 is your own wardrobe, nothing else in it
+  let items = galTab === 'bundle' ? [] : CATALOG.filter(i => (galTab === 'fx' ? i.slot === fxSlot : i.slot === galTab));
+  if (!shopMode) items = items.filter(i => mine.has(i.id));
+  const bundles = shopMode ? BUNDLES : BUNDLES.filter(b => bundleOwned(b, mine));
+  const none = '<div class="g-none"><p>' + (galTab === 'bundle' ? '모두 갖춘 컬렉션이 아직 없습니다.' : '아직 가진 물건이 없습니다.') + '</p><button class="btn sm" id="g-toshop">상점으로</button></div>';
+  const grid = galTab === 'bundle' ? (bundles.length ? '<div class="g-bundles">' + bundles.map(b => bundleCard(b, mine)).join('') + '</div>' : none)
+    : items.length ? '<div class="g-grid">' + items.map(i => card(i, mine)).join('') + '</div>' : none;
+  const sc = $('screen').querySelector('.g-body')?.scrollTop ?? 0;
+  $('screen').className = 'side';
+  $('screen').innerHTML = '<div class="lookwrap gal' + (shopMode ? ' g-shop' : ' g-look') + '"><div class="panel set galp"><div class="ph g-doors">'
+    + '<h2 class="g-name">' + (shopMode ? '상점' : '꾸미기') + '</h2>'
+    + '<button class="g-walls' + (stage.wallsUp ? ' up' : '') + '" id="g-walls" data-tip="성벽 ' + (stage.wallsUp ? '내리기' : '올리기') + '" aria-label="성벽 ' + (stage.wallsUp ? '내리기' : '올리기') + '"><svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 17V8h3v2h2V8h4v2h2V8h3v9z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button></div>'
+    + '<div class="g-tabs">' + TABS.map(([t, n]) => '<button data-tab="' + t + '" class="' + (t === galTab ? 'on' : '') + '">' + n + '</button>').join('') + '</div>'
+    + (galTab === 'fx' ? '<div class="g-sub">' + (['enter', 'hit', 'fall'] as const).map(s => '<button data-fx="' + s + '" class="' + (s === fxSlot ? 'on' : '') + '">' + SLOT_NAME[s] + '</button>').join('') + '</div>' : '')
+    + '<div class="g-body">' + grid + '</div>' + plate(mine)
+    + '<div class="acts"><button class="btn" id="g-out">돌아가기 <span class="k">Esc</span></button></div></div>'
+    + (shopMode ? '' : detailDrawer()) + '</div>';
+  if (first) openPanel($('screen').firstElementChild!);
+  const body = $('screen').querySelector('.g-body'); if (body) body.scrollTop = sc;
+  document.getElementById('g-toshop')?.addEventListener('click', () => { galMode = 'shop'; galPick = ''; sound.tick(); renderGallery(); });
+  document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => b.onclick = () => { galTab = b.dataset.tab as GalTab; sound.tick(); renderGallery(); });
+  document.querySelectorAll<HTMLButtonElement>('[data-fx]').forEach(b => b.onclick = () => { fxSlot = b.dataset.fx as 'enter' | 'hit' | 'fall'; sound.tick(); renderGallery(); });
+  document.querySelectorAll<HTMLButtonElement>('.gw').forEach(el => { el.onpointerenter = () => sound.hover(); el.onclick = () => {
+    const i = itemById(el.dataset.item!)!; galPick = i.id; sound.tick();
+    tryOn([i.id]); if (!shopMode && mine.has(i.id) && !wearing(i)) wear(i);
+    renderGallery();
+  }; });
+  document.querySelectorAll<HTMLButtonElement>('.gb').forEach(el => { el.onpointerenter = () => sound.hover(); el.onclick = () => { const b = BUNDLES.find(x => x.id === el.dataset.bundle)!; galPick = b.id; sound.tick(); tryOn(b.items); renderGallery(); }; });
+  $('g-walls').onclick = async () => { const up = !stage.wallsUp; sound.tick(); const p = stage.toggleWalls(up); renderGallery(); await p; renderGallery(); };
+  document.getElementById('g-again')?.addEventListener('click', () => { const b = BUNDLES.find(x => x.id === galPick); tryOn(b ? b.items : [galPick], true); });
+  document.getElementById('g-wear')?.addEventListener('click', () => {
+    const b = BUNDLES.find(x => x.id === galPick); for (const id of b ? b.items : [galPick]) wear(itemById(id)!);
+    toast('착용했습니다'); renderGallery();
+  });
+  document.getElementById('g-buy')?.addEventListener('click', () => {
+    const b = BUNDLES.find(x => x.id === galPick), i = itemById(galPick);
+    const price = b ? bundlePrice(b, mine) : i!.price, name = b ? b.name + ' 컬렉션' : i!.name;
+    if (!wallet.spend(price, '상점 ' + name)) { sound.fail(); toast('운동량이 모자랍니다'); return; }
+    for (const id of b ? b.items : [galPick]) { mine.add(id); wear(itemById(id)!); }
+    saveOwned(mine); sound.mint(3); toast(name + '을(를) 샀습니다', 2600);
+    if ([...mine].filter(id => itemById(id)?.price).length >= 5) earn('collector');
+    renderGallery();
+  });
+  $('g-out').onclick = () => closeGallery();
+  if (!shopMode) wireDrawer();
+}
+/** 꾸미기's second layer: the table, coordinates, the free editor per part and presets (folded by default). */
+function detailDrawer() {
+  const open = store.get('v1:lookdetail') === '1';
   const spec = stage.partSpec(lookPart), edited = !!look.custom?.[lookPart];
   const knob = (k: 'rough' | 'metal' | 'glass' | 'coat', label: string) => '<div class="cp-row mk" data-k="' + k + '"><span class="cp-l">' + label + '</span><button class="cp-step" data-d="-1" aria-label="' + label + ' 줄이기">−</button><input type="range" min="0" max="100" value="' + Math.round(spec[k] * 100) + '"><button class="cp-step" data-d="1" aria-label="' + label + ' 늘리기">+</button><output>' + Math.round(spec[k] * 100) + '</output></div>';
   const mine = presets();
-  $('screen').className = 'side';
-  const open = store.get('v1:lookdetail') === '1';
-  // two layers: the basic choices, and (folded by default) the detail editor with its presets
-  $('screen').innerHTML = '<div class="lookwrap"><div class="panel set lookp"><div class="ph"><span class="lbl">꾸미기</span></div><div class="pb">'
-    + '<div class="line col"><span class="lbl">기물</span>' + caseGrid('pieces', 'look') + '</div>'
-    + '<div class="line col"><span class="lbl">보드</span>' + caseGrid('board', 'look') + '</div>'
-    + '<div class="line"><span class="lbl">테이블</span>' + seg('table') + '</div>'
-    + '<div class="line"><span class="lbl">좌표</span><div class="seg">' + [[1, '보이기'], [0, '숨기기']].map(([v, t]) => '<button data-coords="' + v + '" class="' + (Number(settings.coords) === v ? 'on' : '') + '">' + t + '</button>').join('') + '</div></div>'
-    + '<div class="acts"><button class="btn" id="l-back">돌아가기 <span class="k">Esc</span></button></div></div></div>'
-    + '<div class="panel set lookd' + (open ? ' open' : '') + '"><button class="ph lk-toggle" id="lk-toggle" aria-expanded="' + open + '"><span class="lbl">세부 조정과 프리셋</span><i class="chev"></i></button>'
+  return '<div class="panel set lookd' + (open ? ' open' : '') + '"><button class="ph lk-toggle" id="lk-toggle" aria-expanded="' + open + '"><span class="lbl">테이블, 세부 조정, 프리셋</span><i class="chev"></i></button>'
     + (open ? '<div class="pb">'
-    + '<div class="lk-sec first"><span class="lbl">부위</span><div class="seg parts">' + (Object.keys(PART_NAMES) as Part[]).map(p => '<button data-part="' + p + '" class="' + (p === lookPart ? 'on' : '') + (look.custom?.[p] ? ' ed' : '') + '">' + PART_NAMES[p] + '</button>').join('') + '</div>'
+    + '<div class="lk-sec first"><div class="line"><span class="lbl">테이블</span><div class="seg">' + Object.entries(NAMES.table).map(([v, t]) => '<button data-table="' + v + '" class="' + (look.table === v ? 'on' : '') + '">' + t + '</button>').join('') + '</div></div>'
+    + '<div class="line"><span class="lbl">좌표</span><div class="seg">' + [[1, '보이기'], [0, '숨기기']].map(([v, t]) => '<button data-coords="' + v + '" class="' + (Number(settings.coords) === v ? 'on' : '') + '">' + t + '</button>').join('') + '</div></div></div>'
+    + '<div class="lk-sec"><span class="lbl">부위</span><div class="seg parts">' + (Object.keys(PART_NAMES) as Part[]).map(p => '<button data-part="' + p + '" class="' + (p === lookPart ? 'on' : '') + (look.custom?.[p] ? ' ed' : '') + '">' + PART_NAMES[p] + '</button>').join('') + '</div>'
     + '<div id="lk-picker"></div>'
     + '<div class="mats">' + knob('rough', '거칠기') + knob('metal', '금속') + knob('glass', '유리') + knob('coat', '코팅') + '</div>'
     + '<div class="lk-acts"><button class="btn sm" id="lk-reset"' + (edited ? '' : ' disabled') + '>이 부분 원래대로</button><button class="btn sm" id="lk-resetall"' + (look.custom && Object.keys(look.custom).length ? '' : ' disabled') + '>세부 조정 모두 지우기</button></div></div>'
@@ -1694,43 +1846,41 @@ function openLook() {
     + FACTORY.map((p, i) => '<button class="chip" data-fac="' + i + '">' + esc(p.name) + '</button>').join('')
     + mine.map((p, i) => '<span class="chip mine"><button data-pre="' + i + '">' + esc(p.name) + '</button><button class="x" data-del="' + i + '" aria-label="' + esc(p.name) + ' 지우기">×</button></span>').join('')
     + '</div><div class="psave"><input id="lk-name" maxlength="16" placeholder="지금 모습에 이름 붙이기"><button class="btn sm" id="lk-save">저장</button></div></div>'
-    + '</div>' : '') + '</div></div>';
-  if (first) openPanel($('screen').firstElementChild!);
-  wireCase('look', () => openLook());
-  const rerender = () => { const sc = $('screen').querySelector('.lookd .pb')?.scrollTop ?? 0; openLook(); const pb = $('screen').querySelector('.lookd .pb'); if (pb) pb.scrollTop = sc; };
+    + '</div>' : '') + '</div>';
+}
+function wireDrawer() {
+  const open = store.get('v1:lookdetail') === '1';
+  const rerender = () => { const sc = $('screen').querySelector('.lookd .pb')?.scrollTop ?? 0; renderGallery(); const pb = $('screen').querySelector('.lookd .pb'); if (pb) pb.scrollTop = sc; };
+  // a preset or the editor works on what you wear: the trial look follows it
+  const worn = () => { trial = JSON.parse(JSON.stringify(look)) as Look; };
   $('lk-toggle').onclick = () => { store.set('v1:lookdetail', open ? '0' : '1'); sound.tick(); rerender(); };
+  if (!open) return;
   document.querySelectorAll<HTMLButtonElement>('[data-coords]').forEach(b => b.onclick = () => { settings.coords = b.dataset.coords === '1'; saveSettings(settings); stage.showCoords(settings.coords); sound.tick(); rerender(); });
-  $('l-back').onclick = () => { stage.showcase?.clear(); stage.aimX = innerWidth > innerHeight * 1.1 ? 2.4 : 0; showTitleMenu(true); stage.flickMode = true; };
-  if (!open) {
-    document.querySelectorAll<HTMLButtonElement>('[data-look]').forEach(b => b.onclick = () => { (look as unknown as Record<string, string>)[b.dataset.look!] = b.dataset.v!; sound.tick(); applyLook(look); rerender(); });
-    return;
-  }
-  document.querySelectorAll<HTMLButtonElement>('[data-look]').forEach(b => b.onclick = () => {
-    (look as unknown as Record<string, string>)[b.dataset.look!] = b.dataset.v!; sound.tick();
-    applyLook(look); rerender();
-  });
+  document.querySelectorAll<HTMLButtonElement>('[data-table]').forEach(b => b.onclick = () => { look.table = b.dataset.table as Look['table']; applyLook(look); worn(); sound.tick(); rerender(); });
   document.querySelectorAll<HTMLButtonElement>('[data-part]').forEach(b => b.onclick = () => { lookPart = b.dataset.part as Part; sound.tick(); rerender(); });
   // every edit writes the part's spec and retunes the live materials (no rebuild while dragging)
-  const cur: MatSpec = { ...spec };
+  const cur: MatSpec = { ...stage.partSpec(lookPart) };
   let saveT = 0;
   const commit = () => {
-    look.custom = { ...(look.custom ?? {}), [lookPart]: { ...cur } };
-    if (stage.tune(lookPart, { ...cur }, look)) stage.sync(screen === 'title' ? fromFen(DEMO) : pos);
+    look.custom = { ...(look.custom ?? {}), [lookPart]: { ...cur } }; worn();
+    if (stage.tune(lookPart, { ...cur }, look)) stage.sync(shown(), false);
     clearTimeout(saveT); saveT = window.setTimeout(() => store.set('v1:look', JSON.stringify(look)), 250);
     document.querySelector('[data-part="' + lookPart + '"]')?.classList.add('ed');
     ($('lk-reset') as HTMLButtonElement).disabled = false; ($('lk-resetall') as HTMLButtonElement).disabled = false;
   };
-  colorPicker($('lk-picker'), spec.color, spec.alpha, (hex, alpha) => { cur.color = hex; cur.alpha = alpha; commit(); });
+  colorPicker($('lk-picker'), cur.color, cur.alpha, (hex, alpha) => { cur.color = hex; cur.alpha = alpha; commit(); });
   document.querySelectorAll<HTMLElement>('.mats .mk').forEach(row => {
     const k = row.dataset.k as 'rough' | 'metal' | 'glass' | 'coat', range = row.querySelector('input')!, out = row.querySelector('output')!;
     const set = (v: number) => { v = Math.max(0, Math.min(100, Math.round(v))); range.value = String(v); out.textContent = String(v); cur[k] = v / 100; commit(); };
     range.oninput = () => set(+range.value);
     row.querySelectorAll<HTMLButtonElement>('.cp-step').forEach(b => b.onclick = () => set(+range.value + +b.dataset.d! * 5));
   });
-  $('lk-reset').onclick = () => { if (look.custom) delete look.custom[lookPart]; applyLook(look); sound.tick(); rerender(); };
-  $('lk-resetall').onclick = () => { look.custom = undefined; applyLook(look); sound.tick(); rerender(); };
-  document.querySelectorAll<HTMLButtonElement>('[data-fac]').forEach(b => b.onclick = () => { applyLook(FACTORY[+b.dataset.fac!].look); sound.tick(); rerender(); });
-  document.querySelectorAll<HTMLButtonElement>('[data-pre]').forEach(b => b.onclick = () => { applyLook(presets()[+b.dataset.pre!].look); sound.tick(); rerender(); });
+  $('lk-reset').onclick = () => { if (look.custom) delete look.custom[lookPart]; applyLook(look); worn(); sound.tick(); rerender(); };
+  $('lk-resetall').onclick = () => { look.custom = undefined; applyLook(look); worn(); sound.tick(); rerender(); };
+  const usable = (l: Look) => { const mine = owned(); return (['pieces', 'board', 'frame', 'enter', 'hit', 'fall'] as const).every(s => { const v = (l as unknown as Record<string, string | undefined>)[s]; const it = v ? itemFor(s, v) : undefined; return !it || mine.has(it.id); }); };
+  const usePreset = (l: Look) => { if (!usable(l)) { sound.fail(); toast('이 프리셋에는 아직 가지지 않은 물건이 있습니다'); return; } applyLook(l); worn(); sound.tick(); rerender(); };
+  document.querySelectorAll<HTMLButtonElement>('[data-fac]').forEach(b => b.onclick = () => usePreset(FACTORY[+b.dataset.fac!].look));
+  document.querySelectorAll<HTMLButtonElement>('[data-pre]').forEach(b => b.onclick = () => usePreset(presets()[+b.dataset.pre!].look));
   document.querySelectorAll<HTMLButtonElement>('[data-del]').forEach(b => b.onclick = () => { const l = presets(); l.splice(+b.dataset.del!, 1); savePresets(l); sound.tick(); rerender(); });
   const save = () => {
     const name = ($('lk-name') as HTMLInputElement).value.trim() || '프리셋 ' + (presets().length + 1);
@@ -1739,7 +1889,6 @@ function openLook() {
   };
   $('lk-save').onclick = save;
   ($('lk-name') as HTMLInputElement).onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') save(); };
-  $('l-back').onclick = () => { stage.aimX = innerWidth > innerHeight * 1.1 ? 2.4 : 0; showTitleMenu(true); stage.flickMode = true; };
 }
 
 /// ── online: not one window but the way to the stage. The jazz club seen from the tables; your card, one big
@@ -2042,6 +2191,7 @@ async function applySync(s: MatchSync, force = false) {
     let p = fromFen(START_CLASH); const hs: string[] = [];
     for (const u of s.moves) { const m = wireMove(p, u); if (!m) break; hs.push(toFen(p, false)); p = make(p, m, 'clash').pos; }
     pos = p; history = hs; plies = s.moves.length; moveNo = Math.ceil(plies / 2);
+    resetMarks(); { let q = fromFen(START_CLASH); for (const u of s.moves) { const m = wireMove(q, u); if (!m) break; gameLog.push({ before: q, m }); q = make(q, m, 'clash').pos; } }
     stage.chalk.clearNow(); stage.sync(pos);
   }
   busy = pos.turn !== me || s.over;
@@ -2095,9 +2245,9 @@ async function onlineEnd(e: MatchEnd) {
   const ratingLine = rc ? '<div class="rbar ' + (rc.delta > 0 ? 'up' : rc.delta < 0 ? 'down' : '') + '"><div class="rb-h"><span id="rb-rank">' + rankName(rc.before) + '</span><b id="rb-num">' + rc.before + '</b><em>' + (rc.delta > 0 ? '+' : '') + rc.delta + '</em></div><div class="rb-track"><i id="rb-fill" style="width:' + Math.round(rankFrac(rc.before) * 100) + '%"></i></div><p class="rb-new" id="rb-new" hidden></p></div>' : ab ? '<p class="sub">레이팅 변화가 없습니다</p>' : '';
   $('screen').className = 'dim';
   $('screen').innerHTML = '<div class="panel dlg result"><div class="ph"><span class="lbl">랭킹전 / ' + (onlineInfo?.tc ?? '') + '</span><span class="lbl">' + plies + '수</span></div><div class="pb">'
-    + '<div class="big ' + (ab ? '' : win ? 'win' : draw ? '' : 'lose') + '">' + (ab ? '중단' : win ? '승리' : draw ? '무승부' : '패배') + '</div><p class="sub">' + (REASON_KO[e.reason] ?? e.reason) + '</p>' + ratingLine
+    + '<div class="big ' + (ab ? '' : win ? 'win' : draw ? '' : 'lose') + '">' + (ab ? '중단' : win ? '승리' : draw ? '무승부' : '패배') + '</div><p class="sub">' + (REASON_KO[e.reason] ?? e.reason) + '</p>' + marksLine() + '<p class="rw" data-reward></p>' + ratingLine
     + '<div class="idx">' + row('r-again', '01', '다시 무대로', '', 'main') + row('r-home', '02', '나가기', '') + '</div></div></div>';
-  openPanel($('screen').firstElementChild!); wireRows($('screen'));
+  openPanel($('screen').firstElementChild!); wireRows($('screen')); if (!ab) void reviewMarks(me);
   if (rc) {
     const num = { v: rc.before }, fill = $('rb-fill'), crossed = rankOf(rc.after) !== rankOf(rc.before);
     gsap.to(num, { v: rc.after, duration: 1.6, delay: .6, ease: 'power2.out', onUpdate: () => {
@@ -2545,7 +2695,7 @@ document.addEventListener('keydown', e => {
     if (document.getElementById('l-back')) { $('l-back').click(); return; }
     if (document.getElementById('c-back')) { $('c-back').click(); return; }
     if (document.getElementById('og-back')) { $('og-back').click(); return; }
-    if (document.getElementById('sh-out')) { $('sh-out').click(); return; }
+    if (document.getElementById('g-out')) { $('g-out').click(); return; }
     if (document.getElementById('n-back')) { $('n-back').click(); return; }
     if (document.getElementById('sh-back')) { $('sh-back').click(); return; }
     if (overlay && screen !== 'title' && screen !== 'over') { clearScreen(); return; }
@@ -2582,6 +2732,8 @@ if (import.meta.env.DEV) Object.assign(window, { shou: {
   setMode: (m: Mode) => { mode = m; }, setVariant: (v: Variant) => { variant = v; }, legal: () => legal(pos, mode), unlockAll: () => store.set('v1:allopen', '1'),
   get book() { return book; }, get codex() { return codex; },
   load: (fen: string) => { newGame(); resetBoard(fen); }, wallet, purse,
+  /** dev: photograph the shop's thumbnails (thumbs.ts) */
+  photograph: async (only?: string[]) => (await import('./thumbs')).photograph(stage, look, only),
 } });
 
 // ── developer mode (the telephone, 3757) ─────────────────────────────────

@@ -168,6 +168,9 @@ if (isMainThread) {
     soloMemo.set(c, ids.size === 1); return ids.size === 1
   }
   const SOLO_CAP = 3
+  // v1.8: from ★4 up at least six problems in ten move more than one piece (relay counted as interlock had let ★4 and
+  // ★5 drift to 44% one-piece); the cap holds in both passes there, so a short band stays short rather than solo
+  const soloCap = (t: number) => t >= 4 ? 4 : SOLO_CAP
   // one idea once, also for one-move problems: a different trap around the same shot reads as the same problem
   // (v1.7 first draft let idea+trap through at depth 1 and ★1 had the same bank shot three times)
   const ideaKey = (c: Cand) => c.m.idea
@@ -196,7 +199,7 @@ if (isMainThread) {
       const rest = cands.filter(c => !here.includes(c) && !book.includes(c)).sort((a, b) => score(b) - score(a))
       let took = false
       for (const c of rest) {
-        if (capped && solo(c) && here.filter(solo).length >= SOLO_CAP) continue
+        if ((capped || t >= 4) && solo(c) && here.filter(solo).length >= soloCap(t)) continue
         const why = clash(c)
         if (why) { if (c.origin.startsWith('v1.6') && !verdict.has(c.origin)) verdict.set(c.origin, 'dropped: ' + why); continue }
         if (knightFirst(c) && (here.filter(knightFirst).length >= 2 || book.filter(knightFirst).length + 1 > 20)) continue
@@ -283,8 +286,48 @@ if (isMainThread) {
   }
   const pickName = (c: Cand, used: Set<string>) => [...THEMES[themeOf(c)], ...NEUTRAL].find(x => !used.has(x)) ?? '무제 ' + (used.size + 1)
   const used = new Set<string>()
+  // ── constraints by counterfactual (v1.8): a seal is printed only where it changes what has to be thought. The
+  // solution is replayed as it really runs and as the classical chalk would draw it:
+  //   速 (Newton's chalk) where the classical drawing tells a different story of some move (who falls, where they stop);
+  //   半 (chalk to the first contact) where the decisive event comes after the first contact (a chain, a recoil);
+  //   宣 (declare every move first) where a later move is played by a piece that physics, not its own move, put there;
+  //   盲 (no chalk) where plausible first moves fail (at least two dead lures) and the solver model is often deceived.
+  // One seal at most, and only for a problem in the lower half of its band, so the star stays honest (no inflation
+  // beyond the band it is in).
+  const SEAL_FROM: [Seal, number][] = [['宣', 7], ['盲', 5], ['速', 4], ['半', 3]]
+  const sig = (q: ReturnType<typeof fromFen>) => q.board.map(x => x?.id ?? '').join(',')
+  const constraint = (c: Cand): Seal | null => {
+    if (c.goal.type === 'mate' || c.tier < 3) return null
+    const lo = c.tier >= 2 ? BANDS[c.tier - 2] : 0, hi = BANDS[c.tier - 1]
+    if (Number.isFinite(hi) && c.e > Math.sqrt(Math.max(lo, 1) * hi)) return null
+    let p = fromFen(c.fen), lies = false, late = false, carried = false
+    const shoved = new Set<string>()
+    c.sol.forEach((u, k) => {
+      const m = findMove(targetMoves(p), u)!, actor = p.board[m.from]!.id
+      if (k > 0 && shoved.has(actor)) carried = true
+      const r = targetStep(p, m), rn = targetStep(p, m, true)
+      if (sig(r.pos) !== sig(rn.pos)) lies = true
+      if (c.m.steps[k]?.mech.some(x => x === 'chain' || x === 'recoil' || x === 'recoil-off' || x === 'cascade')) late = true
+      p.board.forEach((x, sq) => { if (x && x.id !== actor && r.pos.board[sq]?.id !== x.id) shoved.add(x.id) })
+      if (r.pos.board[m.to]?.id !== actor) shoved.add(actor)
+      p = r.pos
+    })
+    const meant: Record<string, boolean> = { '宣': carried && c.depth >= 2, '盲': c.m.lure.dead >= 2 && (c.dec || 0) >= .9, '速': lies, '半': late }
+    for (const [s, from] of SEAL_FROM) {
+      if (c.tier < from || !meant[s]) continue
+      if (s === '速' || s === '半') return s  // chalk seals: the model person never reads chalk, the measure stands
+      // 盲 and 宣 change what the solver sees: measure again under the seal, and keep it only if the star holds
+      const seen = { preview: s !== '盲', declare: s === '宣' }
+      const e = (effort(c.fen, c.depth, c.goal, seen, 96, 11).mean + effort(c.fen, c.depth, c.goal, seen, 96, 29).mean) / 2
+      if (tierOf(e) !== c.tier) { sealDropped++; continue }
+      c.e = e; return s
+    }
+    return null
+  }
+  let sealDropped = 0
   const final: (Puzzle & { effort: number; effortB: number; deceptive: number; gap: number; cell: string; key: string })[] = book.map((c, i) => {
-    const seals: Seal[] = c.goal.type === 'mate' ? (c.depth >= 2 ? ['敵', '三'] : ['敵']) : [...(c.depth === 2 ? ['二'] : c.depth === 3 ? ['三'] : []) as Seal[], ...(c.tier === 10 ? ['一'] as Seal[] : [])]
+    const cs = constraint(c)
+    const seals: Seal[] = c.goal.type === 'mate' ? (c.depth >= 2 ? ['敵', '三'] : ['敵']) : [...(cs ? [cs] : []), ...(c.depth === 2 ? ['二'] : c.depth === 3 ? ['三'] : []) as Seal[], ...(c.tier === 10 ? ['一'] as Seal[] : [])]
     const tree = c.goal.type === 'mate' ? null : solve(c.fen, c.depth, c.goal)
     const name = pickName(c, used); used.add(name)
     if (c.origin.startsWith('v1.6')) verdict.set(c.origin, `kept as No. ${i + 1} (★${c.tier})`)
@@ -294,5 +337,6 @@ if (isMainThread) {
   const report = { bands: BANDS, tiers: [...Array(10)].map((_, i) => final.filter(p => p.tier === i + 1).map(p => ({ id: p.id, name: p.name, effort: p.effort, effortB: p.effortB, idea: p.cell, key: p.key }))), old: Object.fromEntries(old.map(p => ['v1.6#' + p.id, verdict.get('v1.6#' + p.id) ?? 'dropped: not measured'])) }
   writeFileSync(reportOut, JSON.stringify(report, null, 1))
   for (let t = 1; t <= 10; t++) { const ps = final.filter(p => p.tier === t); if (ps.length) log('★' + t, ps.length, 'effort', Math.min(...ps.map(p => p.effort)).toFixed(1), '..', Math.max(...ps.map(p => p.effort)).toFixed(1), 'knight-first', book.filter(c => c.tier === t && knightFirst(c)).length, 'one piece', book.filter(c => c.tier === t && solo(c)).length) }
+  log('constraints (dropped where the sealed measure left the tier: ' + sealDropped + '):', ['宣', '盲', '速', '半'].map(x => x + ' ' + final.filter(p => p.seals.includes(x as Seal)).length).join(', '))
   log('wrote', final.length, 'problems to', out, '; kept from v1.6:', [...verdict.values()].filter(v => v.startsWith('kept')).length)
 }

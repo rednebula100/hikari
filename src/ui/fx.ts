@@ -56,7 +56,7 @@ const queue: (() => Promise<void>)[] = []; let running = false
 export function discovery(no: number, name: string, sound?: () => void) {
   queue.push(() => new Promise(res => {
     const el = document.createElement('div'); el.id = 'find'
-    el.innerHTML = `<span class="seal">發</span><div class="tx"><span class="lbl">도감 등록 / No. ${String(no).padStart(3, '0')}</span><b>${name}</b></div>`
+    el.innerHTML = `<span class="seal">發</span><div class="tx"><span class="lbl">도감 등록 / No. ${String(no).padStart(3, '0')}</span><b>${name}</b><span data-reward></span></div>`
     document.body.append(el); sound?.()
     gsap.timeline({ onComplete: () => { el.remove(); res() } })
       .fromTo(el, { x: 40, opacity: 0, clipPath: 'inset(0 0 0 100%)' }, { x: 0, opacity: 1, clipPath: 'inset(0 0 0 0%)', duration: .3, ease: 'expo.out' })

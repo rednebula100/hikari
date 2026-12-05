@@ -6,7 +6,7 @@ import { MASS, file, kingSq, legal, make, other, pseudo, rank, ringOf, pliesToCo
 export type Level = 1 | 2 | 3 | 4
 export const LEVEL_NAME: Record<Level, string> = { 1: '쉬움', 2: '보통', 3: '어려움', 4: '매우 어려움' }
 const VALUE: Record<string, number> = { p: 1, n: 3, b: 3.2, r: 5, q: 9, k: 0 }
-const WIN = 10000
+export const WIN = 10000
 
 export function rng(seed: number) {
   let s = seed >>> 0
@@ -14,7 +14,7 @@ export function rng(seed: number) {
 }
 
 const centre = (s: number) => 3.5 - Math.max(Math.abs(file(s) - 3.5), Math.abs(rank(s) - 3.5)) // 0 edge … 3 centre
-function evaluate(p: Pos, side: Side, mode: Mode): number {
+export function evaluate(p: Pos, side: Side, mode: Mode): number {
   let v = 0
   const soon = mode === 'clash' ? pliesToCollapse(p) : Infinity, doomed = p.fallen ?? 0
   const dread = soon < 14 ? 1 - soon / 14 : 0
@@ -37,6 +37,7 @@ function evaluate(p: Pos, side: Side, mode: Mode): number {
   return v
 }
 
+export function orderMoves(p: Pos, ms: Move[]) { return order(p, ms) }
 function order(p: Pos, ms: Move[]) {
   const score = (m: Move) => (m.flag === 'c' ? 10 + VALUE[p.board[m.to]?.kind ?? 'p'] - VALUE[m.kind] / 10 : 0) + (m.promo === 'q' ? 8 : 0)
   return ms.sort((a, b) => score(b) - score(a))
@@ -60,6 +61,22 @@ function search(p: Pos, depth: number, alpha: number, beta: number, mode: Mode):
   return best
 }
 
+/** Quiescence: keep resolving collisions until the position is quiet (stand pat on the static value). For the move
+ *  marks (grade.ts); the full machine has its own copy inside deep() with its node counting. */
+export function quiesce(q: Pos, alpha: number, beta: number, qd: number, mode: Mode): number {
+  const me = q.turn, stand = evaluate(q, me, mode)
+  if (stand >= beta) return stand
+  if (stand > alpha) alpha = stand
+  if (qd === 0) return stand
+  for (const m of order(q, pseudo(q, mode).filter(m => m.flag === 'c' && !(m.promo && m.promo !== 'q')))) {
+    const r = make(q, m, mode)
+    if (kingSq(r.pos, me) < 0) continue
+    const v = kingSq(r.pos, other(me)) < 0 ? WIN : -quiesce(r.pos, -beta, -alpha, qd - 1, mode)
+    if (v >= beta) return v
+    if (v > alpha) alpha = v
+  }
+  return alpha
+}
 /** How a player of the machine plays: search depth, noise on its judgement, and how often it slips. */
 export interface Skill { depth: number; noise: number; blunder: number }
 export const LEVEL_SKILL: Record<Level, Skill> = { 1: { depth: 1, noise: 1.2, blunder: 0 }, 2: { depth: 2, noise: .15, blunder: 0 }, 3: { depth: 3, noise: .04, blunder: 0 }, 4: { depth: 3, noise: 0, blunder: 0 } }

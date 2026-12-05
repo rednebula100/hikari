@@ -15,7 +15,12 @@ const stills = (): Plugin => ({
       if (req.method !== 'POST' || !/^[\w-]+$/.test(name)) { res.statusCode = 400; res.end(); return }
       const chunks: Buffer[] = []
       req.on('data', c => chunks.push(c))
-      req.on('end', () => { mkdirSync('tools/stills', { recursive: true }); writeFileSync('tools/stills/' + name + '.png', Buffer.concat(chunks)); res.end('ok') })
+      // ?shop=1: a product thumbnail for the shop (public/shop/<id>.webp), else a still for tools/stills
+      const shop = new URL(req.url ?? '', 'http://x').searchParams.get('shop') === '1'
+      req.on('end', () => {
+        const dir = shop ? 'public/shop' : 'tools/stills'
+        mkdirSync(dir, { recursive: true }); writeFileSync(dir + '/' + name + (shop ? '.webp' : '.png'), Buffer.concat(chunks)); res.end('ok')
+      })
     })
   },
 })
@@ -23,4 +28,6 @@ const stills = (): Plugin => ({
 export default defineConfig({
   define: { __BUILD__: JSON.stringify(process.env.npm_package_version + '+' + sha) },
   plugins: [stills()],
+  // SHOU_STILL=1: a second dev server for long photo sessions (thumbs.ts) that edits elsewhere must not reload
+  server: process.env.SHOU_STILL ? { hmr: false, watch: null } : undefined,
 })

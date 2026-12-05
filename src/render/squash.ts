@@ -7,10 +7,13 @@
 // The strain is a damped spring (about 5 Hz, ζ about .35: one clear rebound, a smaller second, then still), driven
 // by impulses from the engine's contacts (Δv, scaled down by mass), so a pawn hit by a queen wobbles like set pudding
 // and a queen nudged by a pawn barely moves. Volume is kept: what the axis loses comes out sideways and upward.
-// The relativistic length contraction (1/γ along the motion) goes through the same matrix, eased so it never jumps.
+// v1.8: no persistent length contraction. v1.7 multiplied the elastic strain by 1/γ of the current speed every frame,
+// so a struck piece stayed flattened for as long as it moved and only sprang back once it stopped (it read as a squash
+// that never recovered). The deformation is now only the blow's: compressed at the contact, rebounding and settling
+// while the body still travels. Relativity is shown by the strobe exposures and the formulas in the air, not by shape.
 import * as T from 'three'
 
-interface State { ax: number; az: number; x: number; v: number; k: number; kGoal: number; vertical: boolean }
+interface State { ax: number; az: number; x: number; v: number; vertical: boolean }
 /** what a piece set feels like under a blow: softness scales the strain, hz its spring, zeta its damping */
 export interface Give { soft: number; hz: number; zeta: number }
 
@@ -38,16 +41,9 @@ export class Squash {
     if (dir) { const l = Math.hypot(dir.x, dir.z) || 1; st.ax = dir.x / l; st.az = dir.z / l; st.vertical = false } else st.vertical = true
     // saturating: a pawn struck by a queen gives visibly, but never flattens into a cartoon (measured in the browser:
     // a linear law with a hard clamp pinned pawns at 64% for a tenth of a second in a chain, which read as a glitch)
-    const w = 2 * Math.PI * this.give.hz, peak = .15 * this.give.soft
+    const w = 2 * Math.PI * this.give.hz, peak = .18 * this.give.soft
     const amp = w * peak * Math.tanh(Math.abs(dv) * 3 / (mass + 2) / 3.2)
     st.v = Math.max(-w * peak * 1.2, st.v - amp) // a blow compresses first; a chain of blows adds, up to a ceiling
-  }
-  /** Length contraction along `dir` toward `k` (= 1/γ); k = 1 lets it relax. */
-  contract(o: T.Object3D, dir: T.Vector3, k: number) {
-    if (!o.userData.squash) return
-    const st = this.state(o)
-    if (st.x === 0 && st.v === 0) { const l = Math.hypot(dir.x, dir.z) || 1; st.ax = dir.x / l; st.az = dir.z / l; st.vertical = false }
-    st.kGoal = k
   }
   /** Back to rest at once (a board replaced, a piece thrown into the physics world). */
   reset(o?: T.Object3D) {
@@ -56,7 +52,7 @@ export class Squash {
   }
   private state(o: T.Object3D) {
     let st = this.states.get(o)
-    if (!st) { st = { ax: 1, az: 0, x: 0, v: 0, k: 1, kGoal: 1, vertical: false }; this.states.set(o, st) }
+    if (!st) { st = { ax: 1, az: 0, x: 0, v: 0, vertical: false }; this.states.set(o, st) }
     return st
   }
   /** One frame. Returns whether anything still moves. */
@@ -69,8 +65,7 @@ export class Squash {
       const n = Math.max(1, Math.ceil(h / .004)), dh = h / n
       for (let i = 0; i < n; i++) { st.v += (-w * w * st.x - 2 * z * w * st.v) * dh; st.x += st.v * dh }
       st.x = Math.max(-.6, Math.min(.6, st.x))
-      st.k += (st.kGoal - st.k) * (1 - Math.exp(-h * 18)) // eased contraction: a speed change at a contact does not snap
-      const still = Math.abs(st.x) < 1e-3 && Math.abs(st.v) < 1e-2 && Math.abs(st.k - 1) < 1e-3 && st.kGoal === 1
+      const still = Math.abs(st.x) < 1e-3 && Math.abs(st.v) < 1e-2
       const g = o.userData.squash as T.Object3D
       if (still) { g.matrix.identity(); g.matrixWorldNeedsUpdate = true; this.states.delete(o); continue }
       const e = 1 + .24 * Math.tanh(st.x / .24) // soft limit: the shape eases into its extreme instead of hitting a wall
@@ -82,7 +77,7 @@ export class Squash {
         this.d.set(st.ax, 0, st.az).applyQuaternion(this.q)
         const th = Math.atan2(-this.d.z, this.d.x)
         this.r.makeRotationY(th); this.ri.makeRotationY(-th)
-        this.s.makeScale(e * st.k, e ** -.6, e ** -.4)
+        this.s.makeScale(e, e ** -.6, e ** -.4)
         this.m.multiplyMatrices(this.r, this.s).multiply(this.ri)
       }
       g.matrix.copy(this.m); g.matrixWorldNeedsUpdate = true

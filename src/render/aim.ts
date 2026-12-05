@@ -78,7 +78,16 @@ function draw(chalk: Chalk, pos: Pos, m: Move, mode: Mode, o: { newton?: boolean
     }
     delay += 160
   }
-  layout(marks, runSpan) // the run-up occupies lane 0 over its span: nothing else may lie on it
+  // what else already occupies the lanes: the run-up on lane 0; a cushion's first leg comes in from one side of the
+  // line near where it bends; and a lane must stay on the board (the chalk has no room past the frame)
+  const busy: Busy[] = [{ lane: 0, lo: runSpan.lo - .2, hi: runSpan.hi + .2 }]
+  if (m.via !== undefined) {
+    const F = w(m.from), V = w(m.via), side = Math.sign((F[0] - A[0]) * nrm[0] + (F[1] - A[1]) * nrm[1]) || 1
+    const sOf = (p: P) => ((p[0] - A[0]) * dir[0] + (p[1] - A[1]) * dir[1]) / (dl * dl), s0 = sOf(V), s1 = sOf(F)
+    for (let L = 1; L <= 3; L++) busy.push({ lane: L * side, lo: Math.min(s0, s1) - .2, hi: Math.max(s0, s1) + .2 })
+  }
+  const onBoard = (mk: Mark, L: number) => [mk.s0, mk.s1].every(sv => { const q = at(sv, L); return Math.abs(q[0]) < 3.92 && Math.abs(q[1]) < 3.92 })
+  layout(marks, busy, onBoard)
   for (const mk of marks) {
     const a = at(mk.s0, mk.lane), b = at(mk.s1, mk.lane)
     // a lane other than 0 starts with a short hook from the body's square, so it is clear whose arrow it is
@@ -96,13 +105,18 @@ function draw(chalk: Chalk, pos: Pos, m: Move, mode: Mode, o: { newton?: boolean
   }
   void MASS
 }
-/** Lanes with the run-up taken into account (lane 0 is busy over the run-up span). */
-function layout(marks: Mark[], run: { lo: number; hi: number }) {
-  const used: { lane: number; lo: number; hi: number }[] = [{ lane: 0, lo: run.lo - .2, hi: run.hi + .2 }]
+interface Busy { lane: number; lo: number; hi: number }
+/** Lanes: the most important arrow chooses first, its preferred lane, then the nearest free one on the board. When
+ *  every lane is taken (a long chain on a crowded line) the arrow takes the lane where it overlaps least, rather than
+ *  a fixed last lane (v1.7 forced lane 3 and drew over whatever was there, or past the frame). */
+function layout(marks: Mark[], busy: Busy[], fits: (m: Mark, lane: number) => boolean) {
+  const used = [...busy]
+  const overlap = (L: number, lo: number, hi: number) => used.reduce((t, u) => t + (u.lane === L ? Math.max(0, Math.min(hi, u.hi) - Math.max(lo, u.lo)) : 0), 0)
   for (const m of [...marks].sort((a, b) => b.z - a.z || a.delay - b.delay)) {
     const lo = Math.min(m.s0, m.s1) - .12, hi = Math.max(m.s0, m.s1) + .12
-    const pref = m.prefer ?? 0, cands = [pref, 0, 1, -1, 2, -2, 3]
-    m.lane = cands.find(L => !used.some(u => u.lane === L && u.lo < hi && lo < u.hi)) ?? 3
+    const pref = m.prefer ?? 0, cands = [pref, 0, 1, -1, 2, -2, 3, -3].filter((L, i, a) => a.indexOf(L) === i && fits(m, L))
+    const pool = cands.length ? cands : [0]
+    m.lane = pool.find(L => overlap(L, lo, hi) === 0) ?? pool.reduce((b, L) => overlap(L, lo, hi) < overlap(b, lo, hi) ? L : b, pool[0])
     used.push({ lane: m.lane, lo, hi })
   }
 }
